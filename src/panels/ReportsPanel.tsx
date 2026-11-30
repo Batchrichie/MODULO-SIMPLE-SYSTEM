@@ -34,6 +34,13 @@ import type {
 
 type ReportKey = 'aged' | 'account' | 'project' | 'expenses' | 'summary' | 'journal';
 type SortDirection = 'asc' | 'desc';
+type PrintReportData = {
+  title: string;
+  metadata: string[];
+  summary: Array<{ label: string; value: string }>;
+  headings: string[];
+  rows: string[][];
+};
 
 const ACCOUNT_ACTIVITY_PAGE_SIZE = 100;
 const PROJECT_TRANSACTION_PAGE_SIZE = 100;
@@ -65,6 +72,115 @@ function errorText(error: unknown): string {
 
 function reportFileName(report: ReportKey): string {
   return `modulo-${report}-report-${new Date().toISOString().slice(0, 10)}.xlsx`;
+}
+
+function printReportData(data: PrintReportData): { root: HTMLElement; styles: HTMLStyleElement } {
+  const root = document.createElement('main');
+  const styles = document.createElement('style');
+  root.className = 'report-print-root';
+
+  const title = document.createElement('h1');
+  title.textContent = data.title;
+  root.append(title);
+
+  const metadata = document.createElement('p');
+  metadata.className = 'report-print-metadata';
+  metadata.textContent = data.metadata.join(' · ');
+  root.append(metadata);
+
+  if (data.summary.length) {
+    const summary = document.createElement('dl');
+    summary.className = 'report-print-summary';
+    for (const item of data.summary) {
+      const block = document.createElement('div');
+      const label = document.createElement('dt');
+      const value = document.createElement('dd');
+      label.textContent = item.label;
+      value.textContent = item.value;
+      block.append(label, value);
+      summary.append(block);
+    }
+    root.append(summary);
+  }
+
+  const table = document.createElement('table');
+  const head = document.createElement('thead');
+  const headerRow = document.createElement('tr');
+  for (const heading of data.headings) {
+    const cell = document.createElement('th');
+    cell.textContent = heading;
+    headerRow.append(cell);
+  }
+  head.append(headerRow);
+  table.append(head);
+
+  const body = document.createElement('tbody');
+  if (data.rows.length) {
+    for (const row of data.rows) {
+      const tableRow = document.createElement('tr');
+      for (const value of row) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        tableRow.append(cell);
+      }
+      body.append(tableRow);
+    }
+  } else {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = Math.max(data.headings.length, 1);
+    cell.textContent = 'No records match these filters.';
+    row.append(cell);
+    body.append(row);
+  }
+  table.append(body);
+  root.append(table);
+
+  styles.textContent = `
+    .report-print-root { display: none; }
+    @page { size: A4 landscape; margin: 10mm; }
+    @media print {
+      html, body, #root {
+        height: auto !important;
+        width: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+      }
+      body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+      body > *:not(.report-print-root) { display: none !important; }
+      .report-print-root {
+        display: block !important;
+        width: 100% !important;
+        color: #000 !important;
+        background: #fff !important;
+        font: 8pt Arial, sans-serif !important;
+      }
+      .report-print-root h1 { margin: 0 0 4pt; font-size: 16pt; }
+      .report-print-metadata { margin: 0 0 8pt; font-size: 8pt; }
+      .report-print-summary {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 5pt;
+        margin: 0 0 9pt;
+      }
+      .report-print-summary div { border: 0.5pt solid #bbb; padding: 4pt; }
+      .report-print-summary dt { font-size: 7pt; font-weight: 700; text-transform: uppercase; }
+      .report-print-summary dd { margin: 3pt 0 0; font-size: 10pt; font-weight: 700; }
+      .report-print-root table { width: 100%; border-collapse: collapse; table-layout: auto; }
+      .report-print-root thead { display: table-header-group; }
+      .report-print-root tr { break-inside: avoid; page-break-inside: avoid; }
+      .report-print-root th, .report-print-root td {
+        border: 0.5pt solid #bbb;
+        padding: 3pt 4pt;
+        text-align: left;
+        vertical-align: top;
+        overflow-wrap: anywhere;
+        font-size: 7pt;
+      }
+      .report-print-root th { background: #eee !important; font-weight: 700; }
+    }
+  `;
+  return { root, styles };
 }
 
 async function loadReportPages<T>(
@@ -488,67 +604,200 @@ export default function ReportsPanel({ data }: { data: AppData }) {
     XLSX.writeFile(workbook, reportFileName(report));
   }
 
-  function printReport() {
-    const content = document.querySelector<HTMLElement>('[data-report-print-content]');
-    if (!content) {
-      setError('Could not find report content to print.');
-      return;
-    }
-
-    const printRoot = document.createElement('div');
-    const printStyles = document.createElement('style');
-    printRoot.className = 'report-print-root';
-    printRoot.append(content.cloneNode(true));
-    printStyles.textContent = `
-      .report-print-root { display: none; }
-      @page { size: A4; margin: 12mm; }
-      @media print {
-        html, body {
-          height: auto !important;
-          width: auto !important;
-          overflow: visible !important;
-        }
-        body > *:not(.report-print-root) { display: none !important; }
-        .report-print-root {
-          display: block !important;
-          position: static !important;
-          width: 100% !important;
-          color: #000 !important;
-          background: #fff !important;
-        }
-        .report-print-root,
-        .report-print-root * {
-          color: #000 !important;
-          box-shadow: none !important;
-          text-shadow: none !important;
-        }
-        .report-print-root div { overflow: visible !important; }
-        .report-print-root table { width: 100% !important; background: #fff !important; }
-        .report-print-root table.table-card,
-        .report-print-root table.table-card tbody,
-        .report-print-root table.table-card tr,
-        .report-print-root table.table-card td { display: revert !important; }
-        .report-print-root table.table-card thead { display: table-header-group !important; }
-        .report-print-root table.table-card tbody { display: table-row-group !important; }
-        .report-print-root table.table-card tr { break-inside: avoid; }
-        .report-print-root table.table-card td::before,
-        .report-print-root button,
-        .report-print-root .report-page-controls { display: none !important; }
-      }
-    `;
-    document.head.append(printStyles);
-    document.body.append(printRoot);
-
+  async function printReport() {
+    setError('');
+    setLoading(true);
+    let printRoot: HTMLElement | null = null;
+    let printStyles: HTMLStyleElement | null = null;
     const cleanup = () => {
-      printRoot.remove();
-      printStyles.remove();
+      printRoot?.remove();
+      printStyles?.remove();
+      printRoot = null;
+      printStyles = null;
     };
-    window.addEventListener('afterprint', cleanup, { once: true });
+
     try {
+      if (report !== 'aged' && !dateRangeIsValid(startDate, endDate)) {
+        throw new Error('The start date must be on or before the end date.');
+      }
+
+      const metadata = [
+        report === 'aged'
+          ? `As of ${today}`
+          : `Date range: ${startDate || 'Beginning'} to ${endDate || 'Present'}`,
+      ];
+      if (report === 'project' || report === 'account' || report === 'expenses' || report === 'journal') {
+        metadata.push(`Project: ${project === 'GEN' ? 'General / unassigned' : project ? projectName(project) : 'All projects'}`);
+      }
+      if (report === 'account' || report === 'journal') {
+        metadata.push(`Account: ${account ? `${account} · ${accountFor(account)?.name ?? ''}` : 'All accounts'}`);
+      }
+      if (report === 'expenses') {
+        metadata.push(`Vendor: ${vendor.trim() || 'All vendors'}`, `Status: ${status || 'All statuses'}`);
+      }
+      if (report === 'journal' && reference.trim()) metadata.push(`Journal/reference: ${reference.trim()}`);
+      if (report === 'summary') {
+        metadata.push(`Account type: ${accountType || 'All types'}`, `Reporting group: ${reportingGroup || 'All groups'}`);
+      }
+
+      let printData: PrintReportData;
+      if (report === 'aged') {
+        const rows = bucketMeta.flatMap((bucket) => aged.buckets[bucket.key].map((invoice) => {
+          const paid = invoice.payments.reduce((sum, payment) => sum + payment.amountGHS, 0);
+          const balance = (invoice.totals?.total_ghs ?? invoice.totals?.grandTotalGHS ?? invoice.totals?.total ?? invoice.totals?.grandTotal ?? 0) - paid;
+          const days = Math.floor((new Date(today).getTime() - new Date(invoice.dueDate || invoice.date).getTime()) / (1000 * 60 * 60 * 24));
+          return [invoice.billTo, invoice.invoiceNumber, invoice.date, invoice.dueDate || '—', String(Math.max(days, 0)), `GHS ${fmt(balance)}`, bucket.label];
+        }));
+        printData = {
+          title: 'Aged Receivables',
+          metadata,
+          summary: [
+            ...bucketMeta.map((bucket) => ({ label: bucket.label, value: `GHS ${fmt(aged.totals[bucket.key])}` })),
+            { label: 'Total Outstanding', value: `GHS ${fmt(totalOutstanding)}` },
+          ],
+          headings: ['Client', 'Invoice #', 'Date', 'Due Date', 'Days Overdue', 'Balance (GHS)', 'Bucket'],
+          rows,
+        };
+      } else if (report === 'account') {
+        const rows = await loadReportPages(
+          ACCOUNT_ACTIVITY_PAGE_SIZE,
+          loadAccountActivityPage,
+          (pageRows) => pageRows.filter((row) => row.line_id !== null).length
+        );
+        printData = {
+          title: 'Account Activity / General Ledger',
+          metadata,
+          summary: rows[0] ? [
+            { label: 'Opening Balance', value: `GHS ${fmt(Number(rows[0].opening_balance || 0))}` },
+            { label: 'Closing Balance', value: `GHS ${fmt(Number(rows[0].closing_balance || 0))}` },
+          ] : [],
+          headings: ['Type', 'Date', 'Journal #', 'Description', 'Project', 'Reversal', 'Linked Journal', 'Debit', 'Credit', 'Running Balance'],
+          rows: rows.map((row) => [
+            row.row_type, row.entry_date ?? '—', row.entry_number ?? '—', row.description ?? '—',
+            projectName(row.project), row.reversal_role ?? '—', row.linked_entry_number ?? '—',
+            row.debit == null ? '—' : fmt(Number(row.debit)), row.credit == null ? '—' : fmt(Number(row.credit)),
+            row.running_balance == null ? '—' : fmt(Number(row.running_balance)),
+          ]),
+        };
+      } else if (report === 'project') {
+        if (!startDate || !endDate) throw new Error('Select both a start date and an end date before printing this report.');
+        const [summary, rows] = await Promise.all([
+          getReportProjectPnl(startDate, endDate, project || null),
+          loadReportPages(PROJECT_TRANSACTION_PAGE_SIZE, loadProjectTransactionPage),
+        ]);
+        const income = summary.filter((row) => row.type === 'Income').reduce((sum, row) => sum + Number(row.amount || 0), 0);
+        const expenses = summary.filter((row) => row.type === 'Expense').reduce((sum, row) => sum + Number(row.amount || 0), 0);
+        printData = {
+          title: 'Project Profitability',
+          metadata,
+          summary: [
+            { label: 'Project Income', value: `GHS ${fmt(income)}` },
+            { label: 'Project Expenses', value: `GHS ${fmt(expenses)}` },
+            { label: 'Project Margin', value: `GHS ${fmt(income - expenses)}` },
+          ],
+          headings: ['Date', 'Journal #', 'Account', 'Description', 'Amount', 'Debit', 'Credit', 'Reversal', 'Linked Journal'],
+          rows: rows.map((row) => [
+            row.entry_date, row.entry_number, `${row.account_code} · ${row.account_name}`, row.description ?? '—',
+            fmt(Number(row.amount || 0)), fmt(Number(row.debit || 0)), fmt(Number(row.credit || 0)),
+            row.reversal_role ?? '—', row.linked_entry_number ?? '—',
+          ]),
+        };
+      } else if (report === 'expenses') {
+        const filters = currentExpenseFilters();
+        const firstPage = await getExpenseReportPage(filters, 0, EXPENSE_PAGE_SIZE);
+        if (firstPage.hasMore && firstPage.rows.length === 0) {
+          throw new Error('The expense report API indicated more rows but returned an empty page.');
+        }
+        const remainingRows = firstPage.hasMore
+          ? await loadReportPages(
+            EXPENSE_PAGE_SIZE,
+            (offset, limit) => getExpenseReportPage(filters, offset + firstPage.rows.length, limit)
+          )
+          : [];
+        const rows = [...firstPage.rows, ...remainingRows];
+        const totalPostedAmount = firstPage.totalPostedAmount;
+        printData = {
+          title: 'Expense Register',
+          metadata,
+          summary: [
+            { label: 'Posted Expense Total', value: `GHS ${fmt(totalPostedAmount)}` },
+            { label: 'Records', value: String(rows.length) },
+          ],
+          headings: ['Expense #', 'Date', 'Vendor / Payee', 'Description', 'Project', 'Expense Account', 'Payment Account', 'Amount', 'Posted Amount', 'Status', 'Journal #'],
+          rows: rows.map((expense) => [
+            expense.expense_number, expense.transaction_date, expense.vendor_payee, expense.description,
+            projectName(expense.project),
+            expense.expense_account_code ? `${expense.expense_account_code} · ${expense.expense_account_name ?? ''}` : '—',
+            expense.payment_account_code ? `${expense.payment_account_code} · ${expense.payment_account_name ?? ''}` : '—',
+            `GHS ${fmt(Number(expense.amount || 0))}`,
+            expense.posted_amount == null ? '—' : `GHS ${fmt(Number(expense.posted_amount))}`,
+            expense.status, expense.journal_entry_number ?? '—',
+          ]),
+        };
+      } else if (report === 'summary') {
+        const rows = await loadReportPages(SUMMARY_PAGE_SIZE, loadAccountSummaryPage);
+        const totals = rows[0];
+        printData = {
+          title: 'Account Summary',
+          metadata,
+          summary: totals ? [
+            { label: 'Period Debit', value: `GHS ${fmt(Number(totals.total_period_debit || 0))}` },
+            { label: 'Period Credit', value: `GHS ${fmt(Number(totals.total_period_credit || 0))}` },
+            { label: 'Accounts', value: String(rows.length) },
+          ] : [],
+          headings: ['Account Code', 'Account Name', 'Account Type', 'Reporting Group', 'Opening Balance', 'Period Debit', 'Period Credit', 'Closing Balance'],
+          rows: rows.map((row) => [
+            row.account_code, row.account_name, row.account_type, row.reporting_group ?? '—',
+            fmt(Number(row.opening_balance || 0)), fmt(Number(row.period_debit || 0)),
+            fmt(Number(row.period_credit || 0)), fmt(Number(row.closing_balance || 0)),
+          ]),
+        };
+      } else {
+        const rows = await loadReportPages(
+          JOURNAL_PAGE_SIZE,
+          loadJournalPage,
+          (pageRows) => new Set(pageRows.map((row) => row.entry_id)).size
+        );
+        const entries = new Map<string, ReportJournalRow>();
+        for (const row of rows) if (!entries.has(row.entry_id)) entries.set(row.entry_id, row);
+        const totals = [...entries.values()].reduce(
+          (result, row) => ({
+            debit: result.debit + Number(row.entry_total_debit || 0),
+            credit: result.credit + Number(row.entry_total_credit || 0),
+          }),
+          { debit: 0, credit: 0 }
+        );
+        printData = {
+          title: 'Journal Transaction Report',
+          metadata,
+          summary: [
+            { label: 'Journal Entries', value: String(entries.size) },
+            { label: 'Total Debit', value: `GHS ${fmt(totals.debit)}` },
+            { label: 'Total Credit', value: `GHS ${fmt(totals.credit)}` },
+          ],
+          headings: ['Date', 'Journal #', 'Description', 'Project', 'Reversal', 'Linked Journal', 'Account', 'Debit', 'Credit', 'Entry Debit', 'Entry Credit', 'Filter Match'],
+          rows: rows.map((row) => [
+            row.entry_date, row.entry_number, row.description ?? '—', projectName(row.project),
+            row.reversal_role ?? '—', row.linked_entry_number ?? '—',
+            `${row.account_code} · ${row.account_name}`, fmt(Number(row.debit || 0)), fmt(Number(row.credit || 0)),
+            fmt(Number(row.entry_total_debit || 0)), fmt(Number(row.entry_total_credit || 0)),
+            row.is_filter_match ? 'Yes' : 'No',
+          ]),
+        };
+      }
+
+      const surface = printReportData(printData);
+      printRoot = surface.root;
+      printStyles = surface.styles;
+      document.head.append(printStyles);
+      document.body.append(printRoot);
+      window.addEventListener('afterprint', cleanup, { once: true });
       window.print();
     } catch (printError) {
       cleanup();
       setError(`Could not print report: ${errorText(printError)}`);
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -928,10 +1177,10 @@ export default function ReportsPanel({ data }: { data: AppData }) {
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         <Button variant="ghost" size="sm" disabled={loading} onClick={() => void exportReport()}><Download size={14} /> Export to Excel</Button>
-        <Button variant="ghost" size="sm" onClick={printReport}><Printer size={14} /> Print / Save PDF</Button>
+        <Button variant="ghost" size="sm" disabled={loading} onClick={() => void printReport()}><Printer size={14} /> Print / Save PDF</Button>
       </div>
 
-      <div data-report-print-content>
+      <div>
       {report === 'aged' && (
         <>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 20 }}>
