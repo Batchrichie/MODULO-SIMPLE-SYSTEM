@@ -503,9 +503,27 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       .report-print-root { display: none; }
       @page { size: A4; margin: 12mm; }
       @media print {
-        .report-print-root { display: block !important; width: 100% !important; color: #000 !important; }
+        html, body {
+          height: auto !important;
+          width: auto !important;
+          overflow: visible !important;
+        }
+        body > *:not(.report-print-root) { display: none !important; }
+        .report-print-root {
+          display: block !important;
+          position: static !important;
+          width: 100% !important;
+          color: #000 !important;
+          background: #fff !important;
+        }
+        .report-print-root,
+        .report-print-root * {
+          color: #000 !important;
+          box-shadow: none !important;
+          text-shadow: none !important;
+        }
         .report-print-root div { overflow: visible !important; }
-        .report-print-root table { width: 100% !important; box-shadow: none !important; }
+        .report-print-root table { width: 100% !important; background: #fff !important; }
         .report-print-root table.table-card,
         .report-print-root table.table-card tbody,
         .report-print-root table.table-card tr,
