@@ -19,7 +19,7 @@ import {
   getReportJournalEntry,
   getReportJournalPage,
   getReportProjectTransactions,
-  getReportProfitAndLoss,
+  getReportProjectPnl,
 } from '../supabaseClient';
 import type {
   ReportAccountActivityRow,
@@ -56,7 +56,11 @@ function dateRangeIsValid(start: string, end: string): boolean {
 }
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error ?? 'Unknown error');
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
+    return error.message;
+  }
+  return String(error ?? 'Unknown error');
 }
 
 function reportFileName(report: ReportKey): string {
@@ -81,6 +85,40 @@ async function loadReportPages<T>(
     offset += advanceOffset(pageResult.rows);
   }
   return rows;
+}
+
+async function loadVisiblePage<T, TPage extends { rows: T[]; hasMore: boolean }>(
+  offset: number,
+  limit: number,
+  loadPage: (offset: number, limit: number) => Promise<TPage>
+): Promise<TPage & { resetPage: boolean }> {
+  const result = await loadPage(offset, limit);
+  if (offset > 0 && result.rows.length === 0) {
+    return { ...await loadPage(0, limit), resetPage: true };
+  }
+  return { ...result, resetPage: false };
+}
+
+function ReversalIndicator({
+  role,
+  linkedEntryId,
+  linkedEntryNumber,
+  onOpen,
+}: {
+  role: string | null;
+  linkedEntryId: string | null;
+  linkedEntryNumber: string | null;
+  onOpen: (entryId: string) => void;
+}) {
+  if (!role && !linkedEntryId && !linkedEntryNumber) return <>—</>;
+  return (
+    <span>
+      {role ?? 'Related entry'}
+      {linkedEntryNumber && linkedEntryId ? (
+        <> · <Button size="sm" variant="ghost" onClick={() => onOpen(linkedEntryId)}>{linkedEntryNumber}</Button></>
+      ) : linkedEntryNumber ? ` · ${linkedEntryNumber}` : null}
+    </span>
+  );
 }
 
 export default function ReportsPanel({ data }: { data: AppData }) {
@@ -232,24 +270,24 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       paymentAccount: paymentAccount || undefined,
       vendor: vendor.trim() || undefined,
       status,
-      sortBy: sortBy === 'vendor' ? 'vendor_payee'
-        : sortBy === 'amount' ? 'amount'
-          : sortBy === 'account' ? 'expense_account_code'
+      sortBy: sortBy === 'expenseNumber' ? 'expense_number'
+        : sortBy === 'vendor' ? 'vendor'
+          : sortBy === 'amount' ? 'amount'
             : sortBy === 'status' ? 'status'
-              : 'transaction_date',
+              : 'date',
       sortDirection,
     };
   }
 
   function journalSortBy() {
-    return sortBy === 'journal' ? 'entry_number' as const : 'entry_date' as const;
+    return sortBy === 'journal' ? 'entry_number' as const : 'date' as const;
   }
 
   function accountActivitySortBy() {
     return sortBy === 'journal' ? 'entry_number' as const
       : sortBy === 'debit' ? 'debit' as const
         : sortBy === 'credit' ? 'credit' as const
-          : 'entry_date' as const;
+          : 'date' as const;
   }
 
   function loadAccountActivityPage(offset: number, limit: number) {
@@ -265,13 +303,12 @@ export default function ReportsPanel({ data }: { data: AppData }) {
   }
 
   function loadProjectTransactionPage(offset: number, limit: number) {
-    if (!project) throw new Error('Select a project to view its financial report.');
     return getReportProjectTransactions({
-      project,
+      project: project || null,
       startDate: startDate || undefined,
       endDate: endDate || undefined,
       accountCode: account || undefined,
-      sortBy: sortBy === 'projectAccount' ? 'account_code' : sortBy === 'amount' ? 'amount' : 'entry_date',
+      sortBy: sortBy === 'projectAccount' ? 'account' : sortBy === 'amount' ? 'amount' : 'date',
       sortDirection,
     }, offset, limit);
   }
@@ -283,13 +320,12 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       accountType: accountType || undefined,
       reportingGroup: reportingGroup || undefined,
       includeZero: true,
-      sortBy: sortBy === 'name' ? 'account_name'
-        : sortBy === 'type' ? 'account_type'
+      sortBy: sortBy === 'name' ? 'name'
+        : sortBy === 'type' ? 'type'
           : sortBy === 'group' ? 'reporting_group'
-            : sortBy === 'debit' ? 'period_debit'
-              : sortBy === 'credit' ? 'period_credit'
-                : sortBy === 'balance' ? 'closing_balance'
-                  : 'account_code',
+            : sortBy === 'opening' ? 'opening_balance'
+              : sortBy === 'balance' ? 'closing_balance'
+                : 'code',
       sortDirection,
     }, offset, limit);
   }
@@ -338,7 +374,8 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       if (report === 'aged') return;
 
       if (report === 'account') {
-        const result = await loadAccountActivityPage(nextPage * ACCOUNT_ACTIVITY_PAGE_SIZE, ACCOUNT_ACTIVITY_PAGE_SIZE);
+        const result = await loadVisiblePage(nextPage * ACCOUNT_ACTIVITY_PAGE_SIZE, ACCOUNT_ACTIVITY_PAGE_SIZE, loadAccountActivityPage);
+        if (result.resetPage) setPage(0);
         setLedgerRows(result.rows);
         setLedgerTotalCount(result.totalCount);
         setHasMore(result.hasMore);
@@ -347,12 +384,12 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       }
 
       if (report === 'project') {
-        if (!project) throw new Error('Select a project to view its financial report.');
         if (!startDate || !endDate) throw new Error('Select both a start date and an end date for the project financial report.');
         const [summary, pageResult] = await Promise.all([
-          getReportProfitAndLoss(startDate, endDate, project),
-          loadProjectTransactionPage(nextPage * PROJECT_TRANSACTION_PAGE_SIZE, PROJECT_TRANSACTION_PAGE_SIZE),
+          getReportProjectPnl(startDate, endDate, project || null),
+          loadVisiblePage(nextPage * PROJECT_TRANSACTION_PAGE_SIZE, PROJECT_TRANSACTION_PAGE_SIZE, loadProjectTransactionPage),
         ]);
+        if (pageResult.resetPage) setPage(0);
         setProjectSummary(summary);
         setProjectEntries(pageResult.rows);
         setProjectLoaded(true);
@@ -361,21 +398,26 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       }
 
       if (report === 'expenses') {
-        const result = await getExpenseReportPage(currentExpenseFilters(), nextPage * EXPENSE_PAGE_SIZE, EXPENSE_PAGE_SIZE);
+        const result = await loadVisiblePage(nextPage * EXPENSE_PAGE_SIZE, EXPENSE_PAGE_SIZE, (offset, limit) => (
+          getExpenseReportPage(currentExpenseFilters(), offset, limit)
+        ));
+        if (result.resetPage) setPage(0);
         setExpensePage(result);
         setHasMore(result.hasMore);
         return;
       }
 
       if (report === 'summary') {
-        const result = await loadAccountSummaryPage(nextPage * SUMMARY_PAGE_SIZE, SUMMARY_PAGE_SIZE);
+        const result = await loadVisiblePage(nextPage * SUMMARY_PAGE_SIZE, SUMMARY_PAGE_SIZE, loadAccountSummaryPage);
+        if (result.resetPage) setPage(0);
         setAccountSummaryRows(result.rows);
         setSummaryLoaded(true);
         setHasMore(result.hasMore);
         return;
       }
 
-      const result = await loadJournalPage(nextPage * JOURNAL_PAGE_SIZE, JOURNAL_PAGE_SIZE);
+      const result = await loadVisiblePage(nextPage * JOURNAL_PAGE_SIZE, JOURNAL_PAGE_SIZE, loadJournalPage);
+      if (result.resetPage) setPage(0);
       setJournalEntries(result.rows);
       setJournalLoaded(true);
       setHasMore(result.hasMore);
@@ -411,7 +453,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
     try {
       const result = await getReportAccountActivity({
         accountCode: code,
-        sortBy: 'entry_date',
+        sortBy: 'date',
         sortDirection,
       }, 0, ACCOUNT_ACTIVITY_PAGE_SIZE);
       setLedgerRows(result.rows);
@@ -446,6 +488,52 @@ export default function ReportsPanel({ data }: { data: AppData }) {
     XLSX.writeFile(workbook, reportFileName(report));
   }
 
+  function printReport() {
+    const content = document.querySelector<HTMLElement>('[data-report-print-content]');
+    if (!content) {
+      setError('Could not find report content to print.');
+      return;
+    }
+
+    const printRoot = document.createElement('div');
+    const printStyles = document.createElement('style');
+    printRoot.className = 'report-print-root';
+    printRoot.append(content.cloneNode(true));
+    printStyles.textContent = `
+      .report-print-root { display: none; }
+      @page { size: A4; margin: 12mm; }
+      @media print {
+        .report-print-root { display: block !important; width: 100% !important; color: #000 !important; }
+        .report-print-root div { overflow: visible !important; }
+        .report-print-root table { width: 100% !important; box-shadow: none !important; }
+        .report-print-root table.table-card,
+        .report-print-root table.table-card tbody,
+        .report-print-root table.table-card tr,
+        .report-print-root table.table-card td { display: revert !important; }
+        .report-print-root table.table-card thead { display: table-header-group !important; }
+        .report-print-root table.table-card tbody { display: table-row-group !important; }
+        .report-print-root table.table-card tr { break-inside: avoid; }
+        .report-print-root table.table-card td::before,
+        .report-print-root button,
+        .report-print-root .report-page-controls { display: none !important; }
+      }
+    `;
+    document.head.append(printStyles);
+    document.body.append(printRoot);
+
+    const cleanup = () => {
+      printRoot.remove();
+      printStyles.remove();
+    };
+    window.addEventListener('afterprint', cleanup, { once: true });
+    try {
+      window.print();
+    } catch (printError) {
+      cleanup();
+      setError(`Could not print report: ${errorText(printError)}`);
+    }
+  }
+
   async function exportReport() {
     setError('');
     setLoading(true);
@@ -476,6 +564,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           Description: row.description ?? '',
           Project: projectName(row.project),
           'Reversal Role': row.reversal_role ?? '',
+          'Linked Entry ID': row.linked_entry_id ?? '',
           'Linked Journal Number': row.linked_entry_number ?? '',
           Debit: Number(row.debit ?? 0),
           Credit: Number(row.credit ?? 0),
@@ -505,9 +594,9 @@ export default function ReportsPanel({ data }: { data: AppData }) {
         return;
       }
       if (report === 'project') {
-        if (!project || !startDate || !endDate) throw new Error('Apply a project and date range before exporting this report.');
+        if (!startDate || !endDate) throw new Error('Apply a date range before exporting this report.');
         const [summary, allRows] = await Promise.all([
-          getReportProfitAndLoss(startDate, endDate, project),
+          getReportProjectPnl(startDate, endDate, project || null),
           loadReportPages(PROJECT_TRANSACTION_PAGE_SIZE, loadProjectTransactionPage),
         ]);
         const income = summary.filter((row) => row.type === 'Income').reduce((sum, row) => sum + Number(row.amount || 0), 0);
@@ -523,6 +612,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           Credit: Number(row.credit || 0),
           Amount: Number(row.amount || 0),
           'Reversal Role': row.reversal_role ?? '',
+          'Linked Entry ID': row.linked_entry_id ?? '',
           'Linked Journal Number': row.linked_entry_number ?? '',
         }));
         const summaryRows = [{
@@ -561,6 +651,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
             Description: row.description ?? '',
             Project: projectName(row.project),
             'Reversal Role': row.reversal_role ?? '',
+            'Linked Entry ID': row.linked_entry_id ?? '',
             'Linked Journal Number': row.linked_entry_number ?? '',
             Account: `${row.account_code} - ${row.account_name}`,
             Debit: Number(row.debit || 0),
@@ -668,7 +759,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           : report === 'summary' ? Number(accountSummaryRows[0]?.total_count ?? 0)
             : Number(journalEntries[0]?.total_count ?? 0);
     return (
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 0 2px' }}>
+      <div className="report-page-controls" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 0 2px' }}>
         <span style={{ fontSize: 12, color: MUTED }}>
           {`Page ${page + 1}${totalCount ? ` of ${Math.ceil(totalCount / activePageSize)}` : ''} · ${activePageSize} ${report === 'journal' ? 'entries' : 'rows'} per page · server-sorted`}
         </span>
@@ -708,8 +799,8 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           {(report === 'account' || report === 'project' || report === 'expenses' || report === 'journal') && (
             <Field label="Project">
               <select style={reportInputStyle} value={project} onChange={(event) => setProject(event.target.value)}>
-                <option value="">{report === 'project' ? 'Select project' : 'All projects'}</option>
-                {report !== 'project' && <option value="GEN">General / unassigned</option>}
+                <option value="">All projects</option>
+                <option value="GEN">General / unassigned</option>
                 {data.projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </Field>
@@ -771,13 +862,13 @@ export default function ReportsPanel({ data }: { data: AppData }) {
                   <option value="date">Date</option><option value="projectAccount">Account</option><option value="amount">Amount</option>
                 </>}
                 {report === 'expenses' && <>
-                  <option value="date">Date</option><option value="account">Expense account</option><option value="amount">Amount</option><option value="vendor">Vendor</option>
+                  <option value="date">Date</option><option value="expenseNumber">Expense number</option><option value="amount">Amount</option><option value="vendor">Vendor</option><option value="status">Status</option>
                 </>}
                 {report === 'journal' && <>
                   <option value="date">Date</option><option value="journal">Journal number</option>
                 </>}
                 {report === 'summary' && <>
-                  <option value="account">Account code</option><option value="name">Account name</option><option value="type">Account type</option><option value="group">Reporting group</option><option value="debit">Debit</option><option value="credit">Credit</option><option value="balance">Closing balance</option>
+                  <option value="account">Account code</option><option value="name">Account name</option><option value="type">Account type</option><option value="group">Reporting group</option><option value="opening">Opening balance</option><option value="balance">Closing balance</option>
                 </>}
               </select>
             </Field>
@@ -819,9 +910,10 @@ export default function ReportsPanel({ data }: { data: AppData }) {
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         <Button variant="ghost" size="sm" disabled={loading} onClick={() => void exportReport()}><Download size={14} /> Export to Excel</Button>
-        <Button variant="ghost" size="sm" onClick={() => window.print()}><Printer size={14} /> Print / Save PDF</Button>
+        <Button variant="ghost" size="sm" onClick={printReport}><Printer size={14} /> Print / Save PDF</Button>
       </div>
 
+      <div data-report-print-content>
       {report === 'aged' && (
         <>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 20 }}>
@@ -905,7 +997,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
                             <Td label="Description">{row.description ?? '—'}</Td>
                             <Td label="Project">{projectName(row.project)}</Td>
                             <Td label="Reversal">{row.reversal_role ?? '—'}</Td>
-                            <Td mono label="Linked Journal">{row.linked_entry_number ?? '—'}</Td>
+                            <Td mono label="Linked Journal">{row.linked_entry_id ? <Button size="sm" variant="ghost" onClick={() => void openJournal(row.linked_entry_id)}>{row.linked_entry_number ?? 'Open'}</Button> : row.linked_entry_number ?? '—'}</Td>
                             <Td right mono label="Debit">{row.debit == null ? '—' : fmt(Number(row.debit))}</Td>
                             <Td right mono label="Credit">{row.credit == null ? '—' : fmt(Number(row.credit))}</Td>
                             <Td right mono bold label="Running Balance">{fmt(Number(row.running_balance || 0))}</Td>
@@ -925,7 +1017,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
 
       {report === 'project' && (
         <>
-          <SectionTitle sub="Summary from the three-argument get_profit_and_loss function; detail from posted journal entries.">Project Profitability</SectionTitle>
+          <SectionTitle sub="Summary from rpt_project_pnl; detailed posted transactions from rpt_project_transactions.">Project Profitability</SectionTitle>
           {projectLoaded && (
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
               {[
@@ -942,7 +1034,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           )}
           <Card>
             {!projectLoaded && !loading
-              ? <p style={{ margin: 0, color: MUTED }}>Select a project and date range, then apply filters.</p>
+              ? <p style={{ margin: 0, color: MUTED }}>Select a project filter and date range, then apply filters.</p>
               : (
                 <>
                   <TableScroll>
@@ -956,7 +1048,14 @@ export default function ReportsPanel({ data }: { data: AppData }) {
                             <Td label="Description">{row.description ?? '—'}</Td>
                             <Td right mono label="Amount">{fmt(Number(row.amount || 0))}</Td>
                             <Td right mono label="Debit">{fmt(Number(row.debit || 0))}</Td><Td right mono label="Credit">{fmt(Number(row.credit || 0))}</Td>
-                            <Td label="Reversal">{row.reversal_role ?? '—'}{row.linked_entry_number ? ` · ${row.linked_entry_number}` : ''}</Td>
+                            <Td label="Reversal">
+                              <ReversalIndicator
+                                role={row.reversal_role}
+                                linkedEntryId={row.linked_entry_id}
+                                linkedEntryNumber={row.linked_entry_number}
+                                onOpen={(entryId) => void openJournal(entryId)}
+                              />
+                            </Td>
                             <Td label="Entry"><Button size="sm" variant="ghost" onClick={() => void openJournal(row.entry_id)}>Open</Button></Td>
                           </tr>
                         ))}
@@ -1073,7 +1172,14 @@ export default function ReportsPanel({ data }: { data: AppData }) {
                           <tr key={line.line_id} className="row-hover">
                             <Td label="Date">{entry.date}</Td><Td mono label="Journal #">{entry.entry_number}</Td>
                             <Td label="Description">{entry.description ?? '—'}</Td><Td label="Project">{projectName(entry.project)}</Td>
-                            <Td label="Reversal Status">{entry.reversal_role ?? '—'}{entry.linked_entry_number ? ` · ${entry.linked_entry_number}` : ''}</Td>
+                            <Td label="Reversal Status">
+                              <ReversalIndicator
+                                role={entry.reversal_role}
+                                linkedEntryId={entry.linked_entry_id}
+                                linkedEntryNumber={entry.linked_entry_number}
+                                onOpen={(entryId) => void openJournal(entryId)}
+                              />
+                            </Td>
                             <Td label="Account">{line.account_code} · {line.account_name}</Td>
                             <Td right mono label="Debit">{fmt(Number(line.debit || 0))}</Td><Td right mono label="Credit">{fmt(Number(line.credit || 0))}</Td>
                             <Td right mono label="Entry Debit">{fmt(entry.total_debit)}</Td><Td right mono label="Entry Credit">{fmt(entry.total_credit)}</Td>
@@ -1085,7 +1191,6 @@ export default function ReportsPanel({ data }: { data: AppData }) {
                       </tbody>
                     </table>
                   </TableScroll>
-                  {pageControls()}
                   {pageControls()}
                 </>
               )}
@@ -1115,6 +1220,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           </TableScroll>
         </Card>
       )}
+      </div>
 
     </div>
   );

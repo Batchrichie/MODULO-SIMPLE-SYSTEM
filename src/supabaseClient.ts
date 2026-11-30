@@ -707,7 +707,7 @@ export interface ExpenseReportFilters {
   paymentAccount?: string;
   vendor?: string;
   status?: ExpenseRow['status'] | '';
-  sortBy: 'transaction_date' | 'expense_number' | 'vendor_payee' | 'amount' | 'expense_account_code' | 'status';
+  sortBy: 'date' | 'expense_number' | 'vendor' | 'amount' | 'status';
   sortDirection: 'asc' | 'desc';
 }
 
@@ -973,7 +973,7 @@ export interface AccountActivityFilters {
   startDate?: string;
   endDate?: string;
   project?: string;
-  sortBy: 'entry_date' | 'entry_number' | 'debit' | 'credit';
+  sortBy: 'date' | 'entry_number' | 'debit' | 'credit';
   sortDirection: ReportSortDirection;
 }
 
@@ -1026,11 +1026,11 @@ export interface ReportProjectTransactionRow {
 }
 
 export interface ProjectTransactionFilters {
-  project: string;
+  project: string | null;
   startDate?: string;
   endDate?: string;
   accountCode?: string;
-  sortBy: 'entry_date' | 'account_code' | 'amount';
+  sortBy: 'date' | 'account' | 'amount';
   sortDirection: ReportSortDirection;
 }
 
@@ -1081,7 +1081,7 @@ export interface JournalTransactionFilters {
   accountCode?: string;
   project?: string;
   reference?: string;
-  sortBy: 'entry_date' | 'entry_number';
+  sortBy: 'date' | 'entry_number';
   sortDirection: ReportSortDirection;
 }
 
@@ -1162,6 +1162,20 @@ export async function getReportProfitAndLoss(
   return (data ?? []) as ReportProfitLossRow[];
 }
 
+export async function getReportProjectPnl(
+  startDate: string,
+  endDate: string,
+  project: string | null
+): Promise<ReportProfitLossRow[]> {
+  const { data, error } = await supabase.rpc('rpt_project_pnl', {
+    p_start_date: startDate,
+    p_end_date: endDate,
+    p_project: project,
+  });
+  if (error) throw error;
+  return (data ?? []) as ReportProfitLossRow[];
+}
+
 export interface ReportAccountSummaryRow {
   account_code: string;
   account_name: string;
@@ -1183,7 +1197,7 @@ export interface AccountSummaryFilters {
   accountType?: string;
   reportingGroup?: string;
   includeZero: boolean;
-  sortBy: 'account_code' | 'account_name' | 'account_type' | 'reporting_group' | 'period_debit' | 'period_credit' | 'closing_balance';
+  sortBy: 'code' | 'name' | 'type' | 'reporting_group' | 'opening_balance' | 'closing_balance';
   sortDirection: ReportSortDirection;
 }
 
