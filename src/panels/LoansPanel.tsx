@@ -16,7 +16,7 @@ import {
   type LoanRepayment,
 } from '../supabase/loans';
 import { callRpc } from '../lib/rpc/accountant';
-import { INK, MUTED, ALERT, GOLD, FONT_MONO } from '../theme/tokens';
+import { INK, MUTED, ALERT, GOLD, FONT_BODY, FONT_DISPLAY, FONT_MONO } from '../theme/tokens';
 import type { UserProfile } from '../supabase/profile';
 
 type RepaymentType = 'auto' | 'manual';
@@ -216,7 +216,7 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
 
   function renderLoans(title: string, rows: Loan[]) {
     return <Card style={{ marginBottom: 18 }}>
-      <h3 style={{ marginTop: 0, color: INK }}>{title} <small style={{ color: MUTED }}>({rows.length})</small></h3>
+      <h3 style={{ marginTop: 0, color: INK, fontFamily: FONT_DISPLAY }}>{title} <small style={{ color: MUTED, fontFamily: FONT_BODY }}>({rows.length})</small></h3>
       {rows.length === 0 ? <div style={{ color: MUTED }}>No {title.toLowerCase()}.</div> : rows.map((loan) => {
         const history = repayments.filter((repayment) => repayment.loan_id === loan.id);
         const paid = repaymentTotal(loan.id);
@@ -283,14 +283,14 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
   const paidOff = loans.filter(isPaidOffLoan);
   const closed = loans.filter((loan) => loan.status === 'Rejected' || loan.status === 'Voided');
 
-  return <div>
+  return <div style={{ fontFamily: FONT_BODY }}>
     <SectionTitle
       sub="Create and manage employee loans, repayment agreements, approvals, and repayment history."
       action={<Button onClick={() => { setShowCreate((visible) => !visible); setActionError(''); }}>Create Employee Loan</Button>}
     >Loans</SectionTitle>
 
     {showCreate && <Card style={{ marginBottom: 18, border: '1px solid var(--green)' }}>
-      <h3 style={{ marginTop: 0, color: INK }}>Create Employee Loan</h3>
+      <h3 style={{ marginTop: 0, color: INK, fontFamily: FONT_DISPLAY }}>Create Employee Loan</h3>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
         <div><label style={labelStyle}>Active employee</label><select style={loanInputStyle} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
           <option value="">Select employee</option>
@@ -323,7 +323,7 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
     </Card>}
 
     {actionLoan && <Card style={{ marginBottom: 18, border: '1px solid var(--green)' }}>
-      <h3 style={{ marginTop: 0, color: INK }}>{actionLoan.status === 'Pending' ? 'Process pending loan' : 'Void active loan'}</h3>
+      <h3 style={{ marginTop: 0, color: INK, fontFamily: FONT_DISPLAY }}>{actionLoan.status === 'Pending' ? 'Process pending loan' : 'Void active loan'}</h3>
       <div style={{ color: MUTED, fontSize: 13, marginBottom: 12 }}>{actionLoan.employee?.name || actionLoan.employee_id} · {money(actionLoan.amount)}</div>
       {actionLoan.status === 'Pending' && <>
         {actionLoan.repayment_type ? <div style={{ fontSize: 13, color: INK }}>
@@ -349,7 +349,7 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
     </Card>}
 
     {manualRepaymentLoan && <Card style={{ marginBottom: 18 }}>
-      <h3 style={{ marginTop: 0, color: INK }}>Record manual repayment</h3>
+      <h3 style={{ marginTop: 0, color: INK, fontFamily: FONT_DISPLAY }}>Record manual repayment</h3>
       <div style={{ color: MUTED, fontSize: 13, marginBottom: 10 }}>{manualRepaymentLoan.employee?.name || manualRepaymentLoan.employee_id} · outstanding {money(manualRepaymentLoan.balance_remaining)}</div>
       <input style={loanInputStyle} type="number" min="0.01" step="0.01" placeholder="Repayment amount" value={manualRepaymentAmount} onChange={(event) => setManualRepaymentAmount(event.target.value)} />
       {actionError && <div role="alert" style={{ color: ALERT, fontSize: 12, marginTop: 10 }}>{actionError}</div>}
