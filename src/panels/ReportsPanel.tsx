@@ -104,11 +104,23 @@ function printReportData(data: PrintReportData): { root: HTMLElement; styles: HT
   }
 
   const table = document.createElement('table');
+  table.className = 'report-print-table';
+  if (data.title === 'Project Profitability') {
+    const widths = ['8%', '9%', '15%', '24%', '9%', '9%', '9%', '7%', '10%'];
+    const columns = document.createElement('colgroup');
+    widths.forEach((width) => {
+      const column = document.createElement('col');
+      column.style.width = width;
+      columns.append(column);
+    });
+    table.append(columns);
+  }
   const head = document.createElement('thead');
   const headerRow = document.createElement('tr');
   for (const heading of data.headings) {
     const cell = document.createElement('th');
     cell.textContent = heading;
+    if (/date|journal/i.test(heading)) cell.style.whiteSpace = 'nowrap';
     headerRow.append(cell);
   }
   head.append(headerRow);
@@ -121,6 +133,8 @@ function printReportData(data: PrintReportData): { root: HTMLElement; styles: HT
       for (const value of row) {
         const cell = document.createElement('td');
         cell.textContent = value;
+        const heading = data.headings[tableRow.children.length]?.toLowerCase() ?? '';
+        if (/date|journal|amount|debit|credit/.test(heading)) cell.style.whiteSpace = 'nowrap';
         tableRow.append(cell);
       }
       body.append(tableRow);
@@ -138,7 +152,7 @@ function printReportData(data: PrintReportData): { root: HTMLElement; styles: HT
 
   styles.textContent = `
     .report-print-root { display: none; }
-    @page { size: A4 landscape; margin: 10mm; }
+    @page { size: 297mm 210mm; margin: 8mm; }
     @media print {
       html, body, #root {
         height: auto !important;
@@ -150,7 +164,9 @@ function printReportData(data: PrintReportData): { root: HTMLElement; styles: HT
       body > *:not(.report-print-root) { display: none !important; }
       .report-print-root {
         display: block !important;
-        width: 100% !important;
+        width: 281mm !important;
+        max-width: 281mm !important;
+        box-sizing: border-box !important;
         color: #000 !important;
         background: #fff !important;
         font: 8pt Arial, sans-serif !important;
@@ -166,7 +182,7 @@ function printReportData(data: PrintReportData): { root: HTMLElement; styles: HT
       .report-print-summary div { border: 0.5pt solid #bbb; padding: 4pt; }
       .report-print-summary dt { font-size: 7pt; font-weight: 700; text-transform: uppercase; }
       .report-print-summary dd { margin: 3pt 0 0; font-size: 10pt; font-weight: 700; }
-      .report-print-root table { width: 100%; border-collapse: collapse; table-layout: auto; }
+      .report-print-root table { width: 281mm; border-collapse: collapse; table-layout: fixed; }
       .report-print-root thead { display: table-header-group; }
       .report-print-root tr { break-inside: avoid; page-break-inside: avoid; }
       .report-print-root th, .report-print-root td {
@@ -174,8 +190,9 @@ function printReportData(data: PrintReportData): { root: HTMLElement; styles: HT
         padding: 3pt 4pt;
         text-align: left;
         vertical-align: top;
-        overflow-wrap: anywhere;
-        font-size: 7pt;
+        overflow-wrap: break-word;
+        word-break: normal;
+        font-size: 7.5pt;
       }
       .report-print-root th { background: #eee !important; font-weight: 700; }
     }
@@ -681,10 +698,28 @@ export default function ReportsPanel({ data }: { data: AppData }) {
         };
       } else if (report === 'project') {
         if (!startDate || !endDate) throw new Error('Select both a start date and an end date before printing this report.');
-        const [summary, rows] = await Promise.all([
+        const [summary, firstPage] = await Promise.all([
           getReportProjectPnl(startDate, endDate, project || null),
-          loadReportPages(PROJECT_TRANSACTION_PAGE_SIZE, loadProjectTransactionPage),
+          loadProjectTransactionPage(0, PROJECT_TRANSACTION_PAGE_SIZE),
         ]);
+        const rows = [...firstPage.rows];
+        const expectedRows = firstPage.totalCount;
+        if (firstPage.hasMore && firstPage.rows.length === 0) {
+          throw new Error('The project report API indicated more rows but returned an empty first page.');
+        }
+        while (rows.length < expectedRows) {
+          const nextPage = await loadProjectTransactionPage(rows.length, PROJECT_TRANSACTION_PAGE_SIZE);
+          if (nextPage.rows.length === 0) {
+            throw new Error(`The project report print stopped at ${rows.length} of ${expectedRows} rows. No PDF was generated.`);
+          }
+          if (nextPage.totalCount !== expectedRows) {
+            throw new Error('The project report total changed while the PDF was being prepared. Apply the filters again and retry.');
+          }
+          rows.push(...nextPage.rows);
+        }
+        if (rows.length !== expectedRows) {
+          throw new Error(`The project report expected ${expectedRows} rows but loaded ${rows.length}. No PDF was generated.`);
+        }
         const income = summary.filter((row) => row.type === 'Income').reduce((sum, row) => sum + Number(row.amount || 0), 0);
         const expenses = summary.filter((row) => row.type === 'Expense').reduce((sum, row) => sum + Number(row.amount || 0), 0);
         printData = {
@@ -694,6 +729,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
             { label: 'Project Income', value: `GHS ${fmt(income)}` },
             { label: 'Project Expenses', value: `GHS ${fmt(expenses)}` },
             { label: 'Project Margin', value: `GHS ${fmt(income - expenses)}` },
+            { label: 'Transaction Rows', value: String(rows.length) },
           ],
           headings: ['Date', 'Journal #', 'Account', 'Description', 'Amount', 'Debit', 'Credit', 'Reversal', 'Linked Journal'],
           rows: rows.map((row) => [
