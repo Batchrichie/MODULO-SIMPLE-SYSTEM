@@ -243,9 +243,10 @@ export default function PayrollPanel({ data, mutate, setPrintContent }: PayrollP
               tier1: sum.tier1 + (Number(row.ssnitTier1) || 0),
               tier2: sum.tier2 + (Number(row.ssnitTier2) || 0),
               paye: sum.paye + (Number(row.paye) || 0),
+              loan: sum.loan + (Number(row.loanDeduction) || 0),
               employer: sum.employer + (Number(row.ssnitEmployer) || 0),
               net: sum.net + (Number(row.net) || 0),
-            }), { gross: 0, ssnitEmployee: 0, tier1: 0, tier2: 0, paye: 0, employer: 0, net: 0 });
+            }), { gross: 0, ssnitEmployee: 0, tier1: 0, tier2: 0, paye: 0, loan: 0, employer: 0, net: 0 });
             const journalEntry = data.journal.find((entry) =>
               entry.id === (run.entryNumber || `JE-PAY-${run.period}`) || entry.entryNumber === run.entryNumber
             );
@@ -320,6 +321,7 @@ export default function PayrollPanel({ data, mutate, setPrintContent }: PayrollP
                     ["Employee pension", totals.ssnitEmployee],
                     ["Tier 1", totals.tier1],
                     ["Tier 2", totals.tier2],
+                    ["Loan deductions", totals.loan],
                     ["Employer SSNIT", totals.employer],
                     ["Net payroll", totals.net],
                   ].map(([label, value]) => (
@@ -353,7 +355,7 @@ export default function PayrollPanel({ data, mutate, setPrintContent }: PayrollP
                     <TableScroll>
                       <table className="table-card" style={{ width: "100%", borderCollapse: "collapse" }}>
                         <thead>
-                          <tr><Th>Employee</Th><Th right>Gross</Th><Th right>Tier 1</Th><Th right>Tier 2</Th><Th right>PAYE</Th><Th right>Net Pay</Th><Th right>&nbsp;</Th></tr>
+                          <tr><Th>Employee</Th><Th right>Gross</Th><Th right>Tier 1</Th><Th right>Tier 2</Th><Th right>PAYE</Th><Th right>Loan deduction</Th><Th right>Net Pay</Th><Th right>&nbsp;</Th></tr>
                         </thead>
                         <tbody>
                           {run.rows.map((r) => (
@@ -363,6 +365,7 @@ export default function PayrollPanel({ data, mutate, setPrintContent }: PayrollP
                               <Td right mono label="Tier 1">{payrollMoney(r.ssnitTier1)}</Td>
                               <Td right mono label="Tier 2">{payrollMoney(r.ssnitTier2)}</Td>
                               <Td right mono label="PAYE">{payrollMoney(r.paye)}</Td>
+                              <Td right mono label="Loan deduction">{payrollMoney(r.loanDeduction)}</Td>
                               <Td right mono label="Net Pay">{payrollMoney(r.net)}</Td>
                               <Td right><Button variant="ghost" icon={Printer} onClick={() => printPayslip(run, r)}>Print</Button></Td>
                             </tr>
