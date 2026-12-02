@@ -11,6 +11,11 @@ export interface Loan {
   status: 'Pending' | 'Approved' | 'Rejected' | 'Settled' | string;
   approved_by: string | null;
   approved_at: string | null;
+  disbursement_status?: string | null;
+  disbursed_at?: string | null;
+  disbursement_reference?: string | null;
+  disbursement_journal_entry_id?: string | null;
+  journal_entry_id?: string | null;
   rejection_reason: string | null;
   created_at: string;
   updated_at: string | null;
@@ -31,6 +36,10 @@ export interface LoanRepayment {
   created_at: string;
   payroll_run_id?: string | null;
   run_id?: string | null;
+  source?: string | null;
+  payroll_period?: string | null;
+  journal_reference?: string | null;
+  journal_entry_id?: string | null;
 }
 
 export interface ActiveEmployee {
@@ -39,11 +48,24 @@ export interface ActiveEmployee {
   active: boolean;
 }
 
+export interface PayrollRunReference {
+  id: string;
+  period: string;
+}
+
 export async function loadActiveEmployees(): Promise<ActiveEmployee[]> {
   return getRecords<ActiveEmployee>('employees', {
     select: 'id, name, active',
     filters: { active: 'true' },
     order: 'name',
+  });
+}
+
+export async function loadPayrollRunReferences(runIds: string[]): Promise<PayrollRunReference[]> {
+  if (runIds.length === 0) return [];
+  return getRecords<PayrollRunReference>('payroll_runs', {
+    select: 'id, period',
+    filters: { id: runIds },
   });
 }
 

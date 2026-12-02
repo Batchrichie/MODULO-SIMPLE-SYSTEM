@@ -10,10 +10,12 @@ import {
   loadActiveEmployees,
   loadAllLoans,
   loadLoanRepayments,
+  loadPayrollRunReferences,
   recordLoanRepayment,
   type ActiveEmployee,
   type Loan,
   type LoanRepayment,
+  type PayrollRunReference,
 } from '../supabase/loans';
 import { callRpc } from '../lib/rpc/accountant';
 import { INK, MUTED, ALERT, GOLD, FONT_BODY, FONT_DISPLAY, FONT_MONO } from '../theme/tokens';
@@ -22,6 +24,7 @@ import type { UserProfile } from '../supabase/profile';
 type RepaymentType = 'auto' | 'manual';
 
 const money = (value: number | null | undefined) => `GHS ${Number(value ?? 0).toFixed(2)}`;
+const PAGE_SIZE = 10;
 const loanInputStyle = inputStyle as CSSProperties;
 const isActiveLoan = (loan: Loan) => loan.status === 'Active' || loan.status === 'Approved';
 const isPaidOffLoan = (loan: Loan) => loan.status === 'Paid Off' || loan.status === 'Settled';
@@ -29,6 +32,7 @@ const isPaidOffLoan = (loan: Loan) => loan.status === 'Paid Off' || loan.status 
 export default function LoansPanel({ profile }: { profile: UserProfile }) {
   const [loans, setLoans] = useState<Loan[]>([]);
   const [repayments, setRepayments] = useState<LoanRepayment[]>([]);
+  const [payrollRuns, setPayrollRuns] = useState<PayrollRunReference[]>([]);
   const [employees, setEmployees] = useState<ActiveEmployee[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -46,6 +50,10 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
   const [expandedLoanId, setExpandedLoanId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState('');
+  const [employeeFilter, setEmployeeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
 
   async function refresh() {
     setLoading(true);
@@ -56,9 +64,14 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
         loadLoanRepayments(),
         loadActiveEmployees(),
       ]);
+      const payrollRunIds = Array.from(new Set(repaymentRows
+        .map((repayment) => repayment.payroll_run_id || repayment.run_id)
+        .filter((runId): runId is string => Boolean(runId))));
+      const payrollRunRows = await loadPayrollRunReferences(payrollRunIds);
       setLoans(loanRows);
       setRepayments(repaymentRows);
       setEmployees(employeeRows);
+      setPayrollRuns(payrollRunRows);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load loans.');
     } finally {
@@ -214,6 +227,30 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
       .reduce((sum, repayment) => sum + Number(repayment.amount || 0), 0);
   }
 
+  const employeeOptions = Array.from(new Map(loans.map((loan) => [
+    loan.employee_id,
+    { id: loan.employee_id, name: loan.employee?.name || loan.employee_id },
+  ])).values()).sort((left, right) => left.name.localeCompare(right.name));
+
+  const filteredLoans = loans.filter((loan) => {
+    const term = search.trim().toLowerCase();
+    const matchesSearch = !term || [
+      loan.employee?.name,
+      loan.employee_id,
+      loan.purpose,
+      loan.id,
+    ].some((value) => String(value ?? '').toLowerCase().includes(term));
+    const matchesEmployee = !employeeFilter || loan.employee_id === employeeFilter;
+    const matchesStatus = statusFilter === 'all'
+      || (statusFilter === 'Active' && isActiveLoan(loan))
+      || (statusFilter === 'Paid Off' && isPaidOffLoan(loan))
+      || loan.status === statusFilter;
+    return matchesSearch && matchesEmployee && matchesStatus;
+  });
+  const pageCount = Math.max(1, Math.ceil(filteredLoans.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageLoans = filteredLoans.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
   function renderLoans(title: string, rows: Loan[]) {
     return <Card style={{ marginBottom: 18 }}>
       <h3 style={{ marginTop: 0, color: INK, fontFamily: FONT_DISPLAY }}>{title} <small style={{ color: MUTED, fontFamily: FONT_BODY }}>({rows.length})</small></h3>
@@ -223,6 +260,7 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
         const balance = Number(loan.balance_remaining ?? Math.max(Number(loan.amount) - paid, 0));
         const historyOpen = expandedLoanId === loan.id;
         const canVoid = isActiveLoan(loan) && balance === Number(loan.amount) && paid === 0;
+        const approvalDate = loan.approved_at ? new Date(loan.approved_at).toLocaleDateString('en-GB') : null;
         return <div key={loan.id} style={{ borderTop: '1px solid var(--rule)', padding: '12px 0' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ minWidth: 200, flex: '1 1 240px' }}>
@@ -231,6 +269,16 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
               <div style={{ color: MUTED, fontSize: 12, marginTop: 4 }}>
                 {loan.repayment_type === 'manual' ? 'Manual repayment' : loan.repayment_type === 'auto' ? 'Automatic salary deduction' : 'Repayment method not set'}
                 {loan.installment_amount != null ? ` · ${money(loan.installment_amount)} / month` : ''}
+              </div>
+              <div style={{ color: MUTED, fontSize: 12, marginTop: 4 }}>
+                Approved: {loan.approver?.name || loan.approved_by || 'Not approved'}{approvalDate ? ` · ${approvalDate}` : ''}
+              </div>
+              <div style={{ color: MUTED, fontSize: 12, marginTop: 4 }}>
+                Disbursement: {loan.disbursement_status || (loan.status === 'Pending' || loan.status === 'Rejected' ? 'Not disbursed' : 'Not provided by backend')}
+                {loan.disbursed_at ? ` · ${new Date(loan.disbursed_at).toLocaleDateString('en-GB')}` : ''}
+                {(loan.disbursement_journal_entry_id || loan.journal_entry_id || loan.disbursement_reference)
+                  ? ` · Ref ${loan.disbursement_journal_entry_id || loan.journal_entry_id || loan.disbursement_reference}`
+                  : ''}
               </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(100px, auto))', gap: '6px 16px', textAlign: 'right', fontFamily: FONT_MONO, fontSize: 12 }}>
@@ -266,22 +314,25 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
           </div>
           {historyOpen && <div style={{ marginTop: 12, padding: 12, background: 'var(--paper)', borderRadius: 8 }}>
             <strong style={{ fontSize: 12, color: INK }}>Repayment history</strong>
-            {history.length === 0 ? <div style={{ color: MUTED, fontSize: 12, marginTop: 6 }}>No repayments recorded.</div> : history.map((repayment) => (
-              <div key={repayment.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, paddingTop: 7, fontSize: 12 }}>
-                <span>{new Date(repayment.repayment_date || repayment.created_at).toLocaleDateString('en-GB')} · {(repayment.payroll_run_id || repayment.run_id) ? `Payroll ${repayment.payroll_run_id || repayment.run_id}` : 'Manual repayment'}</span>
+            {history.length === 0 ? <div style={{ color: MUTED, fontSize: 12, marginTop: 6 }}>No repayments recorded.</div> : history.map((repayment) => {
+              const payrollRunId = repayment.payroll_run_id || repayment.run_id;
+              const payrollPeriod = repayment.payroll_period || payrollRuns.find((run) => run.id === payrollRunId)?.period;
+              const isPayrollRepayment = Boolean(payrollRunId) || repayment.source?.toLowerCase() === 'payroll';
+              return <div key={repayment.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, paddingTop: 7, fontSize: 12 }}>
+                <span>
+                  {new Date(repayment.repayment_date || repayment.created_at).toLocaleDateString('en-GB')}
+                  {' · '}{isPayrollRepayment ? 'Payroll' : 'Manual'}
+                  {payrollPeriod ? ` · ${payrollPeriod}` : payrollRunId ? ` · Run ${payrollRunId}` : ''}
+                  {(repayment.journal_reference || repayment.journal_entry_id) ? ` · Journal ${repayment.journal_reference || repayment.journal_entry_id}` : ''}
+                </span>
                 <strong style={{ fontFamily: FONT_MONO }}>{money(repayment.amount)}</strong>
-              </div>
-            ))}
+              </div>;
+            })}
           </div>}
         </div>;
       })}
     </Card>;
   }
-
-  const pending = loans.filter((loan) => loan.status === 'Pending');
-  const active = loans.filter(isActiveLoan);
-  const paidOff = loans.filter(isPaidOffLoan);
-  const closed = loans.filter((loan) => loan.status === 'Rejected' || loan.status === 'Voided');
 
   return <div style={{ fontFamily: FONT_BODY }}>
     <SectionTitle
@@ -360,11 +411,35 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
     </Card>}
 
     {loading ? <div style={{ color: MUTED, padding: 30 }}><Loader2 size={16} /> Loading loans...</div> : error ? <Card><div role="alert" style={{ color: ALERT }}>Unable to load loan data: {error}</div></Card> : <>
-      {renderLoans('Pending loans', pending)}
-      {renderLoans('Active loans', active)}
-      {renderLoans('Paid-off loans', paidOff)}
-      {renderLoans('Rejected and voided loans', closed)}
+      <Card style={{ marginBottom: 18 }}>
+        <h3 style={{ marginTop: 0, color: INK, fontFamily: FONT_DISPLAY }}>Loan register</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+          <input style={loanInputStyle} aria-label="Search loans" placeholder="Search employee, reason, or loan ID" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+          <select style={loanInputStyle} aria-label="Filter by employee" value={employeeFilter} onChange={(event) => { setEmployeeFilter(event.target.value); setPage(1); }}>
+            <option value="">All employees</option>
+            {employeeOptions.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
+          </select>
+          <select style={loanInputStyle} aria-label="Filter by status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}>
+            <option value="all">All statuses</option>
+            <option value="Pending">Pending</option>
+            <option value="Active">Active</option>
+            <option value="Paid Off">Paid off</option>
+            <option value="Rejected">Rejected</option>
+            <option value="Voided">Voided</option>
+          </select>
+        </div>
+      </Card>
       {loans.length === 0 && <Card><div style={{ color: MUTED, textAlign: 'center' }}><Banknote size={24} /><p>No loans found.</p></div></Card>}
+      {loans.length > 0 && <>
+        {renderLoans(`Loan register · ${filteredLoans.length} result${filteredLoans.length === 1 ? '' : 's'}`, pageLoans)}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 18 }}>
+          <span style={{ color: MUTED, fontSize: 12 }}>Page {currentPage} of {pageCount}</span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button size="sm" variant="ghost" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button>
+            <Button size="sm" variant="ghost" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button>
+          </div>
+        </div>
+      </>}
     </>}
   </div>;
 }
