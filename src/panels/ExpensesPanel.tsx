@@ -11,6 +11,7 @@ import Modal from '../components/ui/Modal';
 import { inputStyle, labelStyle } from '../components/ui/styles';
 import ProjectSelect from '../components/ui/ProjectSelect';
 import AccountSelect from '../components/ui/AccountSelect';
+import AccountingPeriodDateNotice from '../components/AccountingPeriodDateNotice';
 import { fmt, projectName } from '../utils/format';
 import { mergePendingRows } from '../lib/data';
 import { findPeriodByDate } from '../supabaseClient';
@@ -249,7 +250,7 @@ export default function ExpensesPanel({ data, mutate, canCreate, canPost }: Pane
   const draftCount = expenses.filter((expense) => expense.status === 'Draft').length;
   const expenseAccountName = expenseAccounts.find((item) => item.code === account)?.name ?? account;
   const paymentAccountName = paymentAccounts.find((item) => item.code === paymentAccount)?.name ?? paymentAccount;
-  const closedPeriod = findPeriodByDate(data.accountingPeriods, date);
+  const expenseDatePeriod = findPeriodByDate(data.accountingPeriods, date);
 
   return (
     <div>
@@ -378,7 +379,7 @@ export default function ExpensesPanel({ data, mutate, canCreate, canPost }: Pane
                 <div style={{ flex: '1 1 140px' }}>
                   <label style={labelStyle}>Date *</label>
                   <input type="date" style={inputStyle as CSSProperties} value={date} onChange={(event) => setDate(event.target.value)} />
-                  {closedPeriod && <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, color: ALERT, fontSize: 12 }}><AlertTriangle size={14} />{closedPeriod.name} is closed.</div>}
+                  <AccountingPeriodDateNotice period={expenseDatePeriod} />
                 </div>
                 <div style={{ flex: '1 1 120px' }}>
                   <label style={labelStyle}>Amount (GHS) *</label>

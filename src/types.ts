@@ -174,6 +174,7 @@ export interface PayrollLine {
   ssnitTier2?: number | null;
   ssnitEmployer: number;
   paye: number;
+  loanDeduction?: number;
   net: number;
 }
 

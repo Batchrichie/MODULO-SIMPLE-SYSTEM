@@ -394,6 +394,7 @@ interface PayrollLineRow {
   employee_tier2?: number | null;
   ssnit_employer?: number | null;
   paye?: number | null;
+  loan_deduction?: number | null;
   net?: number | null;
 }
 
@@ -407,6 +408,7 @@ function payrollLineFromRow(r: PayrollLineRow): PayrollLine {
     ssnitTier2: r.employee_tier2 ?? null,
     ssnitEmployer: r.ssnit_employer ?? 0,
     paye: r.paye ?? 0,
+    loanDeduction: r.loan_deduction ?? 0,
     net: r.net ?? 0,
   };
 }
@@ -422,6 +424,7 @@ function payrollLineToRow(l: PayrollLine, runId: string): PayrollLineRow & { run
     employee_tier2: l.ssnitTier2 ?? null,
     ssnit_employer: l.ssnitEmployer ?? null,
     paye: l.paye ?? null,
+    loan_deduction: l.loanDeduction ?? null,
     net: l.net ?? null,
   };
 }

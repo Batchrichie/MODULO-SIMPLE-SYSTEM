@@ -7,6 +7,7 @@ import Td from "../components/ui/Td";
 import Button from "../components/ui/Button";
 import { inputStyle, labelStyle } from "../components/ui/styles";
 import ProjectSelect from "../components/ui/ProjectSelect";
+import AccountingPeriodDateNotice from "../components/AccountingPeriodDateNotice";
 import { fmt, projectName } from "../utils/format";
 import { computeInvoiceTotals } from "../utils/invoiceUtils";
 import { assertInvoice } from "../validation";
@@ -70,8 +71,7 @@ export default function NewInvoiceForm({ data, mutate, onDone, cloneSource }: Ne
     [items, discountPct, data, chargeNhil, chargeVat]
   );
 
-  const closedInvDatePeriod = findPeriodByDate(data.accountingPeriods, date);
-  const showInvDateClosedWarn = closedInvDatePeriod?.status === "closed";
+  const invoiceDatePeriod = findPeriodByDate(data.accountingPeriods, date);
   const closedDueDatePeriod = dueDate ? findPeriodByDate(data.accountingPeriods, dueDate) : null;
   const showDueDateClosedWarn = closedDueDatePeriod?.status === "closed";
 
@@ -238,12 +238,7 @@ export default function NewInvoiceForm({ data, mutate, onDone, cloneSource }: Ne
         <div style={{ flex: "1 1 120px" }}>
           <label style={labelStyle}>Date</label>
           <input type="date" style={inputStyle} value={date} onChange={(e) => setDate(e.target.value)} />
-          {showInvDateClosedWarn && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, padding: "8px 12px", borderRadius: 8, background: "var(--alert-bg)", border: `1px dashed ${ALERT}`, color: ALERT, fontSize: 12, fontFamily: FONT_BODY }}>
-              <AlertTriangle size={14} />
-              <span><b>{closedInvDatePeriod!.name}</b> is closed. Transactions cannot be posted to this period.</span>
-            </div>
-          )}
+          <AccountingPeriodDateNotice period={invoiceDatePeriod} />
         </div>
         <div style={{ flex: "1 1 120px" }}>
           <label style={labelStyle}>Due date</label>
