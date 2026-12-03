@@ -148,10 +148,13 @@ export default function BillsPanel({ data, mutate }: PanelProps) {
         reference: payment.reference ?? null,
         payment_account_code: resolvedCashAccount.code,
       });
-      if (!posted.bill_payment_id || !posted.journal_entry_id || !posted.bill_status) {
-        throw new Error("The payment posting did not return its confirmed payment and journal identities.");
+      // Older deployed RPC versions return payment_id; newer versions also
+      // return bill_payment_id. Accept either key during the rollout.
+      const confirmedPaymentId = posted.bill_payment_id || posted.payment_id;
+      if (!confirmedPaymentId || !posted.journal_entry_id || !posted.bill_status) {
+        throw new Error("The payment response is missing its confirmed payment or journal identity. Check the bill register before retrying.");
       }
-      const confirmedPayment = { ...payment, id: posted.bill_payment_id };
+      const confirmedPayment = { ...payment, id: confirmedPaymentId };
       const finalizedBill: Bill & { __pendingRefresh?: boolean } = {
         ...bill,
         payments: [...bill.payments, confirmedPayment],
@@ -163,7 +166,7 @@ export default function BillsPanel({ data, mutate }: PanelProps) {
       try {
         const refreshed = await loadLedgerState();
         refreshedBill = refreshed?.bills.find((item) =>
-          item.id === bill.id && item.payments.some((itemPayment) => itemPayment.id === posted.bill_payment_id)
+          item.id === bill.id && item.payments.some((itemPayment) => itemPayment.id === confirmedPaymentId)
         );
         const hasJournal = refreshed?.journal.some((entry) => entry.id === posted.journal_entry_id);
         if (refreshed && refreshedBill && hasJournal) {
