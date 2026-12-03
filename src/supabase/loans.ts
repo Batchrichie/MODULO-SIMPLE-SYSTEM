@@ -15,6 +15,8 @@ export interface Loan {
   created_at: string;
   updated_at: string | null;
   balance_remaining?: number | null;
+  repayment_type?: 'auto' | 'manual' | null;
+  installment_amount?: number | null;
   void_reason?: string | null;
   voided_at?: string | null;
   employee?: { name: string } | null;
@@ -27,6 +29,22 @@ export interface LoanRepayment {
   amount: number;
   repayment_date: string;
   created_at: string;
+  payroll_run_id?: string | null;
+  run_id?: string | null;
+}
+
+export interface ActiveEmployee {
+  id: string;
+  name: string;
+  active: boolean;
+}
+
+export async function loadActiveEmployees(): Promise<ActiveEmployee[]> {
+  return getRecords<ActiveEmployee>('employees', {
+    select: 'id, name, active',
+    filters: { active: 'true' },
+    order: 'name',
+  });
 }
 
 export async function loadMyLoans(employeeId: string): Promise<Loan[]> {
@@ -57,4 +75,20 @@ export async function requestLoan(input: {
 
 export async function recordLoanRepayment(loanId: string, amount: number): Promise<LoanRepayment> {
   return callRpc<LoanRepayment>('record_loan_repayment', { p_loan_id: loanId, p_amount: amount });
+}
+
+export async function createEmployeeLoan(input: {
+  employeeId: string;
+  amount: number;
+  reason: string;
+  repaymentType: 'auto' | 'manual';
+  installmentAmount: number | null;
+}): Promise<Loan> {
+  return callRpc<Loan>('create_employee_loan', {
+    p_employee_id: input.employeeId,
+    p_amount: input.amount,
+    p_reason: input.reason,
+    p_repayment_type: input.repaymentType,
+    p_installment_amount: input.installmentAmount,
+  });
 }
