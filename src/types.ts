@@ -249,6 +249,9 @@ export interface Bill {
   description?: string | null;
   project?: string | null;
   amount: number;
+  /** Backend-calculated active payments and outstanding balance from bill_register. */
+  paidAmount?: number;
+  outstandingAmount?: number;
   status: 'Unpaid' | 'Partially Paid' | 'Paid';
   payments: BillPayment[];
 }

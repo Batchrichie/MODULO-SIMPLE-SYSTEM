@@ -53,8 +53,7 @@ export default function AgedPayablesPanel({ data }: { data: AppData }) {
     const totals = { current: 0, d30: 0, d60: 0, d90: 0, d90plus: 0 };
 
     data.bills.forEach((bill) => {
-      const paid = bill.payments.reduce((s, p) => s + p.amount, 0);
-      const balance = bill.amount - paid;
+      const balance = bill.outstandingAmount ?? bill.amount;
       if (balance <= 0.01) return;
 
       const daysOverdue = Math.floor(
@@ -145,8 +144,7 @@ export default function AgedPayablesPanel({ data }: { data: AppData }) {
             <tbody>
               {bucketMeta.flatMap((b) =>
                 aged.buckets[b.key].map((bill) => {
-                  const paid = bill.payments.reduce((s, p) => s + p.amount, 0);
-                  const balance = bill.amount - paid;
+                  const balance = bill.outstandingAmount ?? bill.amount;
                   const days = Math.floor(
                     (new Date(today).getTime() - new Date(bill.dueDate || bill.date).getTime()) /
                       (1000 * 60 * 60 * 24)

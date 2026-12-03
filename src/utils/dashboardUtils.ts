@@ -122,10 +122,7 @@ export function getDashboardMetrics(data: AppData) {
 
   // --- AP: sum of unpaid bill balances ---
   const ap = data.bills
-    .reduce((sum, bill) => {
-      const paid = bill.payments.reduce((s, p) => s + p.amount, 0);
-      return sum + Math.max(bill.amount - paid, 0);
-    }, 0);
+    .reduce((sum, bill) => sum + Math.max(bill.outstandingAmount ?? bill.amount, 0), 0);
 
   let totalRevenue = 0;
   let totalCostOfSales = 0;

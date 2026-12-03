@@ -148,14 +148,19 @@ export default function BillsPanel({ data, mutate }: PanelProps) {
         reference: payment.reference ?? null,
         payment_account_code: resolvedCashAccount.code,
       });
-      if (!posted.bill_payment_id || !posted.journal_entry_id || !posted.bill_status) {
-        throw new Error("The payment posting did not return its confirmed payment and journal identities.");
+      // Older deployed RPC versions return payment_id; newer versions also
+      // return bill_payment_id. Accept either key during the rollout.
+      const confirmedPaymentId = posted.bill_payment_id || posted.payment_id;
+      if (!confirmedPaymentId || !posted.journal_entry_id || !posted.bill_status || !Number.isFinite(Number(posted.bill_outstanding))) {
+        throw new Error("The payment response is missing its confirmed payment or journal identity. Check the bill register before retrying.");
       }
-      const confirmedPayment = { ...payment, id: posted.bill_payment_id };
+      const confirmedPayment = { ...payment, id: confirmedPaymentId };
       const finalizedBill: Bill & { __pendingRefresh?: boolean } = {
         ...bill,
         payments: [...bill.payments, confirmedPayment],
         status: posted.bill_status as Bill["status"],
+        paidAmount: bill.amount - Number(posted.bill_outstanding),
+        outstandingAmount: Number(posted.bill_outstanding),
         __pendingRefresh: false,
       };
       let refreshedBill: Bill | undefined;
@@ -163,7 +168,7 @@ export default function BillsPanel({ data, mutate }: PanelProps) {
       try {
         const refreshed = await loadLedgerState();
         refreshedBill = refreshed?.bills.find((item) =>
-          item.id === bill.id && item.payments.some((itemPayment) => itemPayment.id === posted.bill_payment_id)
+          item.id === bill.id && item.payments.some((itemPayment) => itemPayment.id === confirmedPaymentId)
         );
         const hasJournal = refreshed?.journal.some((entry) => entry.id === posted.journal_entry_id);
         if (refreshed && refreshedBill && hasJournal) {
@@ -219,8 +224,8 @@ export default function BillsPanel({ data, mutate }: PanelProps) {
             </tr></thead>
             <tbody>
               {data.bills.map((bill) => {
-                const paid = bill.payments.reduce((s, p) => s + p.amount, 0);
-                const balance = bill.amount - paid;
+                const paid = bill.paidAmount ?? 0;
+                const balance = bill.outstandingAmount ?? bill.amount;
                 return <tr key={bill.id} className="row-hover">
                   <Td label="Project">{projectName(data.projects, bill.project)}</Td>
                   <Td label="Vendor">{bill.vendor}</Td>
@@ -272,7 +277,7 @@ export default function BillsPanel({ data, mutate }: PanelProps) {
 
       {payingBill && <Modal title={`Pay bill — ${payingBill.billNumber}`} onClose={() => setPayingBill(null)}>
         <div style={{ display: "grid", gap: 12 }}>
-          <div style={{ fontFamily: FONT_BODY, fontSize: 13, color: MUTED }}>Outstanding: <b style={{ color: INK }}>GHS {fmt(payingBill.amount - payingBill.payments.reduce((s, p) => s + p.amount, 0))}</b></div>
+          <div style={{ fontFamily: FONT_BODY, fontSize: 13, color: MUTED }}>Outstanding: <b style={{ color: INK }}>GHS {fmt(payingBill.outstandingAmount ?? payingBill.amount)}</b></div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
             <div style={{ flex: "1 1 150px" }}>
               <label style={labelStyle}>Payment Date</label>
