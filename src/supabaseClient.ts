@@ -440,6 +440,9 @@ interface BillRow {
   project?: string | null;
   amount?: number | null;
   status?: string | null;
+  paid_amount?: number | null;
+  outstanding_amount?: number | null;
+  register_status?: string | null;
 }
 
 interface BillPaymentRow {
@@ -462,7 +465,9 @@ function billFromRow(r: BillRow): Bill {
     description: r.description,
     project: r.project,
     amount: r.amount ?? 0,
-    status: (r.status as Bill['status']) ?? 'Unpaid',
+    paidAmount: Number(r.paid_amount ?? 0),
+    outstandingAmount: Number(r.outstanding_amount ?? r.amount ?? 0),
+    status: (r.register_status as Bill['status']) ?? (r.status as Bill['status']) ?? 'Unpaid',
     payments: [],
   };
 }
@@ -882,7 +887,7 @@ export async function postBillPayment(params: {
   method: string;
   reference: string | null;
   payment_account_code: string;
-}): Promise<{ bill_payment_id?: string; payment_id?: string; journal_entry_id: string; bill_status: string }> {
+}): Promise<{ bill_payment_id?: string; payment_id?: string; journal_entry_id: string; bill_status: string; bill_outstanding: number }> {
   const { data, error } = await supabase.rpc('post_bill_payment', {
     p_bill_id: params.bill_id,
     p_date: params.date,
@@ -897,6 +902,7 @@ export async function postBillPayment(params: {
     payment_id?: string;
     journal_entry_id: string;
     bill_status: string;
+    bill_outstanding: number;
   };
 }
 
@@ -1693,7 +1699,7 @@ export async function loadLedgerState(): Promise<AppData | null> {
       supabase.from('employees').select('*'),
       supabase.from('payroll_runs').select('*').order('period', { ascending: false }),
       supabase.from('payroll_lines').select('*'),
-      supabase.from('bills').select('*').order('date', { ascending: false }),
+      supabase.from('bill_register').select('*').order('date', { ascending: false }),
       supabase.from('bill_payments').select('*'),
   supabase.from('bank_reconciliations').select('*').order('statement_date', { ascending: false }),
   supabase.from('bank_reconciliation_items').select('*'),
