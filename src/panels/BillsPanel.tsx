@@ -11,6 +11,7 @@ import Modal from "../components/ui/Modal";
 import { inputStyle, labelStyle } from "../components/ui/styles";
 import ProjectSelect from "../components/ui/ProjectSelect";
 import AccountSelect from "../components/ui/AccountSelect";
+import AccountingPeriodDateNotice from "../components/AccountingPeriodDateNotice";
 import { fmt, projectName } from "../utils/format";
 import { mergePendingRows } from "../lib/data";
 import { findDefaultPaymentAccount, postBill, postBillPayment, findPeriodByDate, loadLedgerState } from "../supabaseClient";
@@ -37,8 +38,7 @@ export default function BillsPanel({ data, mutate }: PanelProps) {
   const apAccounts = data.accounts.filter((a) => a.role === "ap");
   const paymentAccounts = data.accounts.filter((a) => a.isPaymentAccount);
 
-  const closedBillDatePeriod = findPeriodByDate(data.accountingPeriods, date);
-  const showBillDateClosedWarn = closedBillDatePeriod?.status === "closed";
+  const billDatePeriod = findPeriodByDate(data.accountingPeriods, date);
   const closedBillDueDatePeriod = dueDate ? findPeriodByDate(data.accountingPeriods, dueDate) : null;
   const showBillDueDateClosedWarn = closedBillDueDatePeriod?.status === "closed";
 
@@ -246,12 +246,7 @@ export default function BillsPanel({ data, mutate }: PanelProps) {
           <div style={{ flex: "1 1 120px" }}>
             <label style={labelStyle}>Date</label>
             <input type="date" style={inputStyle} value={date} onChange={(e) => setDate(e.target.value)} />
-            {showBillDateClosedWarn && (
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, padding: "8px 12px", borderRadius: 8, background: "var(--alert-bg)", border: `1px dashed ${ALERT}`, color: ALERT, fontSize: 12, fontFamily: FONT_BODY }}>
-                <AlertTriangle size={14} />
-                <span><b>{closedBillDatePeriod!.name}</b> is closed. Transactions cannot be posted to this period.</span>
-              </div>
-            )}
+            <AccountingPeriodDateNotice period={billDatePeriod} />
           </div>
           <div style={{ flex: "1 1 120px" }}>
             <label style={labelStyle}>Due Date</label>
@@ -277,12 +272,7 @@ export default function BillsPanel({ data, mutate }: PanelProps) {
             <div style={{ flex: "1 1 150px" }}>
               <label style={labelStyle}>Payment Date</label>
               <input type="date" style={inputStyle} value={date} onChange={(e) => setDate(e.target.value)} />
-              {showBillDateClosedWarn && (
-                <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, padding: "8px 12px", borderRadius: 8, background: "var(--alert-bg)", border: `1px dashed ${ALERT}`, color: ALERT, fontSize: 12, fontFamily: FONT_BODY }}>
-                  <AlertTriangle size={14} />
-                  <span><b>{closedBillDatePeriod!.name}</b> is closed. Transactions cannot be posted to this period.</span>
-                </div>
-              )}
+              <AccountingPeriodDateNotice period={billDatePeriod} />
             </div>
             <div style={{ flex: "1 1 150px" }}><label style={labelStyle}>Amount (GHS)</label><input style={inputStyle} value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="0.00" /></div>
             <div style={{ flex: "1 1 200px" }}><label style={labelStyle}>Paid from *</label><AccountSelect value={paymentAccount} onChange={setPaymentAccount} accounts={paymentAccounts} placeholder="Search payment account…" /></div>

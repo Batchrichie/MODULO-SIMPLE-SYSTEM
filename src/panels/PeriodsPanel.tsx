@@ -262,6 +262,9 @@ export default function PeriodsPanel({ data, mutate }: PeriodsPanelProps) {
       hasCurrent: byFy.get(fy)!.some((p) => p.is_current),
     }));
   }, [data.accountingPeriods]);
+  const hasFuturePeriods = (data.accountingPeriods || []).some(
+    (period) => String(period.status).toLowerCase() === "future"
+  );
 
   async function refreshPeriods() {
     const fresh = await getAccountingPeriods();
@@ -378,10 +381,31 @@ export default function PeriodsPanel({ data, mutate }: PeriodsPanelProps) {
   return (
     <div>
       <SectionTitle
-        sub="Financial year → period calendar; view OPEN / CLOSED / FUTURE status and close or reopen accounting periods."
+        sub="Financial year → period calendar; FUTURE periods open automatically on their start date. CLOSED periods remain closed unless reopened by an authorized user."
       >
         Accounting Periods
       </SectionTitle>
+      {hasFuturePeriods && (
+        <div
+          role="status"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 14,
+            padding: "10px 12px",
+            borderRadius: 8,
+            background: "rgba(212,175,55,0.12)",
+            border: `1px solid ${GOLD || "#A8761A"}55`,
+            color: GOLD || "#A8761A",
+            fontSize: 12,
+            fontFamily: FONT_BODY,
+          }}
+        >
+          <AlertTriangle size={15} />
+          FUTURE periods cannot be used for posting. They open automatically on their start date; if a start date has passed and the status remains FUTURE, refresh the period list or contact an administrator.
+        </div>
+      )}
 
       {grouped.map((g) => {
         const isExpanded = expandedFys.has(g.fy);
