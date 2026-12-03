@@ -449,6 +449,7 @@ interface BillPaymentRow {
   amount?: number | null;
   method?: string | null;
   reference?: string | null;
+  reversed_at?: string | null;
 }
 
 function billFromRow(r: BillRow): Bill {
@@ -881,7 +882,7 @@ export async function postBillPayment(params: {
   method: string;
   reference: string | null;
   payment_account_code: string;
-}): Promise<{ bill_payment_id: string; journal_entry_id: string; bill_status: string }> {
+}): Promise<{ bill_payment_id?: string; payment_id?: string; journal_entry_id: string; bill_status: string }> {
   const { data, error } = await supabase.rpc('post_bill_payment', {
     p_bill_id: params.bill_id,
     p_date: params.date,
@@ -891,8 +892,9 @@ export async function postBillPayment(params: {
     p_payment_account_code: params.payment_account_code,
   });
   if (error) throw error;
-  return (data ?? { bill_payment_id: '', journal_entry_id: '', bill_status: 'Partially Paid' }) as {
-    bill_payment_id: string;
+  return (data ?? {}) as {
+    bill_payment_id?: string;
+    payment_id?: string;
     journal_entry_id: string;
     bill_status: string;
   };
@@ -1731,7 +1733,11 @@ export async function loadLedgerState(): Promise<AppData | null> {
 
     const billsWithPayments: Bill[] = (billsData ?? []).map((b: BillRow) => ({
       ...billFromRow(b),
-      payments: (billPaymentsData ?? []).filter((p: BillPaymentRow & { bill_id: string }) => p.bill_id === b.id).map(billPaymentFromRow),
+      // Reversed payments remain in the audit ledger but must not reduce
+      // the bill's outstanding balance or appear as active payments.
+      payments: (billPaymentsData ?? [])
+        .filter((p: BillPaymentRow & { bill_id: string }) => p.bill_id === b.id && !p.reversed_at)
+        .map(billPaymentFromRow),
     }));
 
     const bankReconciliations: BankReconciliation[] = (bankRecsData ?? []).map((r: BankReconciliationRow) => ({
