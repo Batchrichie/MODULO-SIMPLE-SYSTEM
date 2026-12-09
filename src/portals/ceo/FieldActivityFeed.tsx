@@ -323,7 +323,7 @@ export default function FieldActivityFeed() {
       // 1. Load ALL projects
       const { data: projData, error: projErr } = await supabase
         .from('projects')
-        .select('*');
+        .select('id, name');
 
       if (projErr) throw projErr;
       const projList = (projData ?? []) as ProjectRow[];

@@ -9,6 +9,7 @@ import { inputStyle, labelStyle } from "../components/ui/styles";
 import { fmt } from "../utils/format";
 import { mergePendingRows } from "../lib/data";
 import { db, getProjectPoc, loadLedgerState, supabase } from "../supabaseClient";
+import { canViewFinancialReports } from "../lib/permissions";
 import { loadMilestones, insertMilestones, type MilestoneRow } from "../supabase/fieldOps";
 import type { AppData, Project } from "../types";
 
@@ -53,7 +54,7 @@ function StageBuilder({ projectId, onSave }: { projectId: string; onSave: () => 
   );
 }
 
-export default function ProjectsPanel({ data, mutate }: { data: AppData; mutate: (fn: (prev: AppData) => AppData) => void }) {
+export default function ProjectsPanel({ data, permissions, mutate }: { data: AppData; permissions: string[]; mutate: (fn: (prev: AppData) => AppData) => void }) {
   const [showModal, setShowModal] = useState(false);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -67,6 +68,8 @@ export default function ProjectsPanel({ data, mutate }: { data: AppData; mutate:
     reason: "",
   });
   const [projectPocById, setProjectPocById] = useState<Record<string, Awaited<ReturnType<typeof getProjectPoc>>>>({});
+  const [financialLoadError, setFinancialLoadError] = useState<string | null>(null);
+  const canViewFinancials = canViewFinancialReports(permissions);
   // Project financial figures are sourced from the backend POC view.
   // Keep the frontend as a presentation layer; do not recalculate project
   // revenue/cost/WIP from the cached journal state.
@@ -78,16 +81,29 @@ export default function ProjectsPanel({ data, mutate }: { data: AppData; mutate:
   })), [data.projects]);
 
   useEffect(() => {
+    if (!canViewFinancials) {
+      setProjectPocById({});
+      setFinancialLoadError(null);
+      return;
+    }
+
     let active = true;
     void Promise.all(
-      data.projects.map(async (project) => [project.id, await getProjectPoc(project.id)] as const)
+      data.projects.map(async (project) => [project.id, await getProjectPoc(project.id, permissions)] as const)
     ).then((entries) => {
-      if (active) setProjectPocById(Object.fromEntries(entries));
+      if (active) {
+        setProjectPocById(Object.fromEntries(entries));
+        setFinancialLoadError(null);
+      }
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setProjectPocById({});
+      setFinancialLoadError(error instanceof Error ? error.message : "Failed to load project financial summaries.");
     });
     return () => {
       active = false;
     };
-  }, [data.projects]);
+  }, [canViewFinancials, data.projects, permissions]);
 
   function resetForm() {
     setForm({
@@ -478,6 +494,11 @@ export default function ProjectsPanel({ data, mutate }: { data: AppData; mutate:
               )}
             </div>
 
+            {canViewFinancials && (financialLoadError ? (
+              <div role="alert" style={{ color: ALERT, borderTop: `1px solid ${RULE}`, paddingTop: 12 }}>
+                {financialLoadError}
+              </div>
+            ) : (
             <div
               style={{
                 fontFamily: FONT_MONO,
@@ -552,6 +573,7 @@ export default function ProjectsPanel({ data, mutate }: { data: AppData; mutate:
                 </span>
               </div>
             </div>
+            ))}
           </Card>
           );
         })}

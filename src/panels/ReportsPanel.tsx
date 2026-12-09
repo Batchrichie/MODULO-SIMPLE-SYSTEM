@@ -254,7 +254,7 @@ function ReversalIndicator({
   );
 }
 
-export default function ReportsPanel({ data }: { data: AppData }) {
+export default function ReportsPanel({ data, permissions }: { data: AppData; permissions: string[] }) {
   const today = new Date().toISOString().slice(0, 10);
   const [report, setReport] = useState<ReportKey>('aged');
   const [startDate, setStartDate] = useState('');
@@ -370,6 +370,12 @@ export default function ReportsPanel({ data }: { data: AppData }) {
     setNotice('');
   }
 
+  function handleReportError(loadError: unknown, prefix = '') {
+    const message = errorText(loadError);
+    if (/access denied/i.test(message)) clearReportData();
+    setError(`${prefix}${message}`);
+  }
+
   function selectReport(next: ReportKey) {
     setReport(next);
     clearReportData();
@@ -443,7 +449,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       accountCode: account || undefined,
       sortBy: sortBy === 'projectAccount' ? 'account' : sortBy === 'amount' ? 'amount' : 'date',
       sortDirection,
-    }, offset, limit);
+    }, offset, limit, permissions);
   }
 
   function loadAccountSummaryPage(offset: number, limit: number) {
@@ -519,7 +525,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       if (report === 'project') {
         if (!startDate || !endDate) throw new Error('Select both a start date and an end date for the project financial report.');
         const [summary, pageResult] = await Promise.all([
-          getReportProjectPnl(startDate, endDate, project || null),
+          getReportProjectPnl(startDate, endDate, project || null, permissions),
           loadVisiblePage(nextPage * PROJECT_TRANSACTION_PAGE_SIZE, PROJECT_TRANSACTION_PAGE_SIZE, loadProjectTransactionPage),
         ]);
         if (pageResult.resetPage) setPage(0);
@@ -555,7 +561,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       setJournalLoaded(true);
       setHasMore(result.hasMore);
     } catch (loadError) {
-      setError(errorText(loadError));
+      handleReportError(loadError);
     } finally {
       setLoading(false);
     }
@@ -570,7 +576,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       if (!entry) throw new Error('The journal entry could not be found or is not visible to your account.');
       setOpenedJournal(entry);
     } catch (loadError) {
-      setError(errorText(loadError));
+      handleReportError(loadError);
     } finally {
       setLoading(false);
     }
@@ -594,7 +600,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       setHasMore(result.hasMore);
       setLedgerLoaded(true);
     } catch (loadError) {
-      setError(errorText(loadError));
+      handleReportError(loadError);
     } finally {
       setLoading(false);
     }
@@ -699,7 +705,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       } else if (report === 'project') {
         if (!startDate || !endDate) throw new Error('Select both a start date and an end date before printing this report.');
         const [summary, firstPage] = await Promise.all([
-          getReportProjectPnl(startDate, endDate, project || null),
+          getReportProjectPnl(startDate, endDate, project || null, permissions),
           loadProjectTransactionPage(0, PROJECT_TRANSACTION_PAGE_SIZE),
         ]);
         const rows = [...firstPage.rows];
@@ -831,7 +837,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       window.print();
     } catch (printError) {
       cleanup();
-      setError(`Could not print report: ${errorText(printError)}`);
+      handleReportError(printError, 'Could not print report: ');
     } finally {
       setLoading(false);
     }
@@ -899,7 +905,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       if (report === 'project') {
         if (!startDate || !endDate) throw new Error('Apply a date range before exporting this report.');
         const [summary, allRows] = await Promise.all([
-          getReportProjectPnl(startDate, endDate, project || null),
+          getReportProjectPnl(startDate, endDate, project || null, permissions),
           loadReportPages(PROJECT_TRANSACTION_PAGE_SIZE, loadProjectTransactionPage),
         ]);
         const income = summary.filter((row) => row.type === 'Income').reduce((sum, row) => sum + Number(row.amount || 0), 0);
@@ -989,7 +995,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
         })),
       }]);
     } catch (exportError) {
-      setError(`Could not export report: ${errorText(exportError)}`);
+      handleReportError(exportError, 'Could not export report: ');
     } finally {
       setLoading(false);
     }

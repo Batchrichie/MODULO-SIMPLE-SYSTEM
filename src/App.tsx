@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import type { ReactNode } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen, PenLine, Scale, Users, Banknote, FileSpreadsheet,
@@ -7,11 +8,11 @@ import {
   ArrowUpRight, FileText, MoreHorizontal, Landmark, LogOut,
 } from "lucide-react";
 import {
-  loadLedgerState, loadTaxConfig, saveSettings,
+  loadLedgerState, loadPortalState, loadTaxConfig, saveSettings,
   getSession, onAuthStateChange, signOut, getAccountingPeriods, supabase,
 } from "./supabaseClient";
 import { loadMyProfile, type UserProfile } from "./supabase/profile";
-import { NAV_CONFIG, getNavGroups, getMobileBottomNav, getMobileMoreItems, isAdmin, isCeo, canWrite, canApproveLoans, CEO_EXPENSES_CREATE, CEO_EXPENSES_POST, ALL } from "./lib/permissions";
+import { NAV_CONFIG, getNavGroups, getMobileBottomNav, getMobileMoreItems, isAdmin, isCeo, canViewFinancialReports, canWrite, canApproveLoans, CEO_EXPENSES_CREATE, CEO_EXPENSES_POST, ALL } from "./lib/permissions";
 import PMDashboard from "./portals/pm/PMDashboard";
 import ProjectsBasicList from "./portals/shared/ProjectsBasicList";
 import MyPayslipsPanel from "./portals/shared/MyPayslipsPanel";
@@ -62,9 +63,10 @@ export default function App() {
   const isMobile = useIsMobile();
   const [data, setData] = useState<AppData>(DEFAULT_DATA);
   const [loaded, setLoaded] = useState(false);
-  const [authSession, setAuthSession] = useState(null);
+  const [authSession, setAuthSession] = useState<Session | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loadedSessionToken, setLoadedSessionToken] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const location = useLocation();
@@ -74,6 +76,7 @@ export default function App() {
   const permissions = useMemo(() => profile?.permissions ?? [], [profile]);
   const adminFlag = useMemo(() => isAdmin(permissions), [permissions]);
   const ceoFlag = useMemo(() => isCeo(permissions), [permissions]);
+  const financialReportsAllowed = useMemo(() => canViewFinancialReports(permissions), [permissions]);
   const canEdit = adminFlag && !ceoFlag; // CEO is never allowed to write
   const canManageLoans = canApproveLoans(permissions);
   const onLedgerRoute = location.pathname.startsWith("/ledger/");
@@ -172,6 +175,13 @@ export default function App() {
 
   // Auth: check session
   useEffect(() => {
+    setLoaded(false);
+    setLoadedSessionToken(null);
+    setProfile(null);
+    setData(DEFAULT_DATA);
+  }, [authSession?.access_token]);
+
+  useEffect(() => {
     const unsubscribe = onAuthStateChange((session) => setAuthSession(session));
     getSession()
       .then((session) => setAuthSession(session))
@@ -183,15 +193,19 @@ export default function App() {
   // After auth confirmed: load profile, then load data
   useEffect(() => {
     if (!authChecked || !authSession) return;
+    let active = true;
+    const activeSession = authSession;
     (async () => {
       try {
         // 1. Load user profile (position + permissions)
         const p = await loadMyProfile();
+        if (!active) return;
         setProfile(p);
 
         // 2. Load data based on permissions
         // loadTaxConfig must complete before loadLedgerState (project_memory invariant)
         const tax = await loadTaxConfig();
+        if (!active) return;
 
         const postingWriteTokens = [
           "ceo:journal:write", "ceo:invoicing:write", "ceo:bills:write",
@@ -209,6 +223,7 @@ export default function App() {
             loadLedgerState(),
             shouldLoadPeriods ? getAccountingPeriods() : Promise.resolve([]),
           ]);
+          if (!active) return;
           if (remote) {
             setData({
               ...DEFAULT_DATA,
@@ -237,9 +252,10 @@ export default function App() {
           // Non-admin posting user OR portal user
           try {
             const [remote, periods] = await Promise.all([
-              loadLedgerState(),
+              loadPortalState(),
               shouldLoadPeriods ? getAccountingPeriods() : Promise.resolve([]),
             ]);
+            if (!active) return;
             if (remote) {
               setData((prev) => ({ ...prev,
                 companyName: remote.companyName || "",
@@ -276,13 +292,20 @@ export default function App() {
           }
         }
       } catch (err) {
+        if (!active) return;
         const msg = err instanceof Error
           ? `${err.name}: ${err.message}\n${err.stack ?? ''}`
           : `Non-Error thrown: ${JSON.stringify(err, null, 2)}`;
         console.error("Failed to load profile/data — " + msg);
       }
-      setLoaded(true);
+      if (active) {
+        setLoaded(true);
+        setLoadedSessionToken(activeSession.access_token);
+      }
     })();
+    return () => {
+      active = false;
+    };
   }, [authChecked, authSession]);
 
   useEffect(() => {
@@ -398,7 +421,7 @@ export default function App() {
     return <div style={{ padding: 40, fontFamily: FONT_BODY, color: MUTED }}>Checking authentication…</div>;
   }
   if (!authSession) return <Login />;
-  if (!loaded) {
+  if (!loaded || loadedSessionToken !== authSession.access_token) {
     return <div style={{ padding: 40, fontFamily: FONT_BODY, color: MUTED }}>Loading your ledger…</div>;
   }
   if (profile?.onboardingStatus === "invited") {
@@ -590,9 +613,9 @@ export default function App() {
                 />
               )}
               {effectiveTab === "ledger" && (adminFlag || ceoFlag) && <LedgerPanel data={data} />}
-              {effectiveTab === "financials" && (adminFlag || ceoFlag) && <FinancialsPanel data={data} setPrintContent={queuePrint} />}
-              {effectiveTab === "projects" && <ProjectsPanel data={data} mutate={canEdit ? mutate : undefined} />}
-              {effectiveTab === "invoicing" && (adminFlag || ceoFlag) && <InvoicingPanel data={data} mutate={canEdit ? mutate : undefined} setPrintContent={queuePrint} />}
+              {effectiveTab === "financials" && financialReportsAllowed && <FinancialsPanel data={data} permissions={permissions} setPrintContent={queuePrint} />}
+              {effectiveTab === "projects" && <ProjectsPanel data={data} permissions={permissions} mutate={canEdit ? mutate : undefined} />}
+              {effectiveTab === "invoicing" && financialReportsAllowed && <InvoicingPanel data={data} permissions={permissions} mutate={canEdit ? mutate : undefined} setPrintContent={queuePrint} />}
               {effectiveTab === "employees" && (adminFlag || ceoFlag) && <EmployeesPanel data={data} mutate={canEdit ? mutate : undefined} />}
               {effectiveTab === "payroll" && (adminFlag || ceoFlag) && <PayrollPanel data={data} mutate={canEdit ? mutate : undefined} setPrintContent={queuePrint} />}
               {effectiveTab === "bills" && (adminFlag || ceoFlag) && <BillsPanel data={data} mutate={canEdit ? mutate : undefined} />}
@@ -606,7 +629,7 @@ export default function App() {
               )}
               {effectiveTab === "aged-payables" && (adminFlag || ceoFlag) && <AgedPayablesPanel data={data} />}
               {effectiveTab === "bank-reconciliation" && canEdit && <BankReconciliationPanel data={data} mutate={mutate} />}
-              {effectiveTab === "reports" && (adminFlag || ceoFlag) && <ReportsPanel data={data} />}
+              {effectiveTab === "reports" && financialReportsAllowed && <ReportsPanel data={data} permissions={permissions} />}
               {effectiveTab === "field-activity" && <FieldActivityFeed />}
               {effectiveTab === "loans" && canManageLoans && profile && <LoansPanel profile={profile} />}
               {effectiveTab === "export" && canEdit && <ExportPanel data={data} isMobile={isMobile} />}

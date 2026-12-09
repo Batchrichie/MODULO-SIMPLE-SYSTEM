@@ -74,6 +74,10 @@ export function isCeo(permissions: string[]): boolean {
   return permissions.includes(CEO);
 }
 
+export function canViewFinancialReports(permissions: string[]): boolean {
+  return isAdmin(permissions) || isCeo(permissions);
+}
+
 /**
  * Returns true if the user's permission array contains the required token.
  *

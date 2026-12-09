@@ -9,7 +9,6 @@ interface ProjectRow {
   name: string;
   status: string | null;
   project_type?: string | null;
-  contract_value?: number | null;
 }
 
 export default function ProjectsBasicList() {
@@ -20,7 +19,7 @@ export default function ProjectsBasicList() {
     (async () => {
       const { data, error } = await supabase
         .from('projects')
-        .select('id, name, status, project_type, contract_value')
+        .select('id, name, status, project_type')
         .order('name');
       if (!error && data) setProjects(data as ProjectRow[]);
       setLoading(false);
@@ -53,7 +52,6 @@ export default function ProjectsBasicList() {
                     <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 14, color: INK }}>{p.name}</div>
                     <div style={{ fontSize: 11, color: MUTED, marginTop: 2 }}>
                       {p.project_type || 'Project'}
-                      {p.contract_value ? ` · GHS ${p.contract_value.toLocaleString()}` : ''}
                     </div>
                   </div>
                   <span style={{
