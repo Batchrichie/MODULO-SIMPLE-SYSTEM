@@ -9,6 +9,7 @@ import { inputStyle, labelStyle } from "../components/ui/styles";
 import { fmt } from "../utils/format";
 import { mergePendingRows } from "../lib/data";
 import { db, getProjectPoc, loadLedgerState, supabase } from "../supabaseClient";
+import { canViewFinancialReports } from "../lib/permissions";
 import { loadMilestones, insertMilestones, type MilestoneRow } from "../supabase/fieldOps";
 import type { AppData, Project } from "../types";
 
@@ -20,10 +21,40 @@ function StageBuilder({ projectId, onSave }: { projectId: string; onSave: () => 
   function moveStage(index: number, direction: -1 | 1) { const next = [...stages]; const target = index + direction; if (target < 0 || target >= next.length) return; [next[index], next[target]] = [next[target], next[index]]; setStages(next); }
   async function handleSave() { const valid = stages.filter((s) => s.name.trim()); if (!valid.length) { window.alert("Add at least one stage with a name."); return; } setSaving(true); try { if (!projectId || projectId.startsWith("PRJ-NEW")) throw new Error("Save the project first, then add stages."); const { error } = await supabase.from("project_milestones").delete().eq("project_id", projectId); if (error) throw error; await insertMilestones(valid.map((s, i) => ({ project_id: projectId, name: s.name.trim(), stage_order: i + 1, status: "pending" as const, confirmed_at: null, confirmed_by: null, notes: null }))); setExistingStages(await loadMilestones(projectId)); onSave(); } catch (err) { window.alert(err instanceof Error ? err.message : "Failed to save stages."); } finally { setSaving(false); } }
   if (loading) return null; const isNew = projectId.startsWith("PRJ-NEW") || !projectId; const hasExisting = existingStages.length > 0; if (!isNew && !hasExisting) return null;
-  return <div style={{ borderTop: `1px solid ${RULE}`, marginTop: 12, paddingTop: 12 }}><div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}><label style={{ ...labelStyle, marginBottom: 0 }}><ListChecks size={12} style={{ marginRight: 4, verticalAlign: "middle" }} />Project Stages (Milestones)</label><Button onClick={addStage} size="sm" icon={Plus}>Add Stage</Button></div><div style={{ fontSize: 11, color: MUTED, marginBottom: 10 }}>Define the stages the PM will confirm during the project. These appear in the PM portal as a progress checklist.</div>{stages.map((stage, idx) => <div key={stage.tempId} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}><span style={{ fontSize: 11, fontWeight: 700, color: MUTED, width: 22, textAlign: "center" }}>{idx + 1}</span><button onClick={() => moveStage(idx, -1)} disabled={idx === 0} style={{ background: "none", border: `1px solid ${RULE}`, borderRadius: 4, padding: 2, color: idx === 0 ? RULE : MUTED }}>▲</button><button onClick={() => moveStage(idx, 1)} disabled={idx === stages.length - 1} style={{ background: "none", border: `1px solid ${RULE}`, borderRadius: 4, padding: 2, color: idx === stages.length - 1 ? RULE : MUTED }}>▼</button><input style={{ ...inputStyle, flex: 1 }} value={stage.name} onChange={(e) => setStages((p) => p.map((s) => s.tempId === stage.tempId ? { ...s, name: e.target.value } : s))} placeholder={`Stage ${idx + 1} name`} /><button onClick={() => setStages((p) => p.filter((s) => s.tempId !== stage.tempId))} style={{ background: "none", border: "none", color: ALERT }}><Trash2 size={14} /></button></div>)}{stages.length > 0 && <Button onClick={handleSave} icon={Plus} fullWidth disabled={saving} style={{ marginTop: 8 }}>{saving ? "Saving stages…" : hasExisting ? "Update Stages" : "Save Stages"}</Button>}</div>;
+  return (
+    <div style={{ borderTop: `1px solid ${RULE}`, marginTop: 12, paddingTop: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+        <label style={{ ...labelStyle, marginBottom: 0 }}>
+          <ListChecks size={12} style={{ marginRight: 4, verticalAlign: "middle" }} />
+          Project Stages (Milestones)
+        </label>
+        <Button onClick={addStage} size="sm" icon={Plus}>Add Stage</Button>
+      </div>
+      {stages.map((stage, idx) => (
+        <div key={stage.tempId} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: MUTED, width: 22, textAlign: "center" }}>{idx + 1}</span>
+          <button onClick={() => moveStage(idx, -1)} disabled={idx === 0} style={{ background: "none", border: `1px solid ${RULE}`, borderRadius: 4, padding: 2, color: idx === 0 ? RULE : MUTED }}>▲</button>
+          <button onClick={() => moveStage(idx, 1)} disabled={idx === stages.length - 1} style={{ background: "none", border: `1px solid ${RULE}`, borderRadius: 4, padding: 2, color: idx === stages.length - 1 ? RULE : MUTED }}>▼</button>
+          <input
+            style={{ ...inputStyle, flex: 1 }}
+            value={stage.name}
+            onChange={(e) => setStages((p) => p.map((s) => s.tempId === stage.tempId ? { ...s, name: e.target.value } : s))}
+          />
+          <button onClick={() => setStages((p) => p.filter((s) => s.tempId !== stage.tempId))} style={{ background: "none", border: "none", color: ALERT }}>
+            <Trash2 size={14} />
+          </button>
+        </div>
+      ))}
+      {stages.length > 0 && (
+        <Button onClick={handleSave} icon={Plus} fullWidth disabled={saving} style={{ marginTop: 8 }}>
+          {saving ? "Saving stages…" : hasExisting ? "Update Stages" : "Save Stages"}
+        </Button>
+      )}
+    </div>
+  );
 }
 
-export default function ProjectsPanel({ data, mutate }: { data: AppData; mutate: (fn: (prev: AppData) => AppData) => void }) {
+export default function ProjectsPanel({ data, permissions, mutate }: { data: AppData; permissions: string[]; mutate: (fn: (prev: AppData) => AppData) => void }) {
   const [showModal, setShowModal] = useState(false);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -37,6 +68,8 @@ export default function ProjectsPanel({ data, mutate }: { data: AppData; mutate:
     reason: "",
   });
   const [projectPocById, setProjectPocById] = useState<Record<string, Awaited<ReturnType<typeof getProjectPoc>>>>({});
+  const [financialLoadError, setFinancialLoadError] = useState<string | null>(null);
+  const canViewFinancials = canViewFinancialReports(permissions);
   // Project financial figures are sourced from the backend POC view.
   // Keep the frontend as a presentation layer; do not recalculate project
   // revenue/cost/WIP from the cached journal state.
@@ -48,16 +81,29 @@ export default function ProjectsPanel({ data, mutate }: { data: AppData; mutate:
   })), [data.projects]);
 
   useEffect(() => {
+    if (!canViewFinancials) {
+      setProjectPocById({});
+      setFinancialLoadError(null);
+      return;
+    }
+
     let active = true;
     void Promise.all(
-      data.projects.map(async (project) => [project.id, await getProjectPoc(project.id)] as const)
+      data.projects.map(async (project) => [project.id, await getProjectPoc(project.id, permissions)] as const)
     ).then((entries) => {
-      if (active) setProjectPocById(Object.fromEntries(entries));
+      if (active) {
+        setProjectPocById(Object.fromEntries(entries));
+        setFinancialLoadError(null);
+      }
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setProjectPocById({});
+      setFinancialLoadError(error instanceof Error ? error.message : "Failed to load project financial summaries.");
     });
     return () => {
       active = false;
     };
-  }, [data.projects]);
+  }, [canViewFinancials, data.projects, permissions]);
 
   function resetForm() {
     setForm({
@@ -448,6 +494,11 @@ export default function ProjectsPanel({ data, mutate }: { data: AppData; mutate:
               )}
             </div>
 
+            {canViewFinancials && (financialLoadError ? (
+              <div role="alert" style={{ color: ALERT, borderTop: `1px solid ${RULE}`, paddingTop: 12 }}>
+                {financialLoadError}
+              </div>
+            ) : (
             <div
               style={{
                 fontFamily: FONT_MONO,
@@ -522,6 +573,7 @@ export default function ProjectsPanel({ data, mutate }: { data: AppData; mutate:
                 </span>
               </div>
             </div>
+            ))}
           </Card>
           );
         })}
@@ -545,7 +597,7 @@ export default function ProjectsPanel({ data, mutate }: { data: AppData; mutate:
                   style={inputStyle}
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g. East Legon Villa"
+
                 />
               </div>
               <div style={{ flex: "1 1 150px" }}>
@@ -627,7 +679,7 @@ export default function ProjectsPanel({ data, mutate }: { data: AppData; mutate:
                 style={{ ...inputStyle, minHeight: 70, resize: "vertical" }}
                 value={form.reason}
                 onChange={(e) => setForm({ ...form, reason: e.target.value })}
-                placeholder="Required whenever Contract Value or Estimated Cost changes."
+
               />
             </div>
 

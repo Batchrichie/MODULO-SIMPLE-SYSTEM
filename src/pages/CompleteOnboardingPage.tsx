@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Eye, EyeOff, ArrowRight, Lock, RefreshCw, ShieldCheck, Wallet, Users } from "lucide-react";
+import { Eye, EyeOff, ArrowRight, RefreshCw } from "lucide-react";
 import { supabase, getSession } from "../supabaseClient";
 import { loadMyProfile } from "../supabase/profile";
 import type { UserProfile } from "../supabase/profile";
@@ -146,12 +146,6 @@ export default function CompleteOnboardingPage() {
   return (
     <AuthShell
       formTitle="Create your password"
-      formSubtitle={`Welcome, ${profile?.employeeName || "team member"}. Set a secure password to activate your account.`}
-      features={[
-        { icon: ShieldCheck, text: "Secure account activation", sub: "End-to-end encrypted credentials" },
-        { icon: Wallet, text: "Project & payroll access", sub: "View payslips, statements & loans" },
-        { icon: Users, text: "Team-wide role permissions", sub: "CEO, PM, Accounts & staff portals" },
-      ]}
     >
       {error && <AuthErrorBanner message={error} />}
 
@@ -164,7 +158,7 @@ export default function CompleteOnboardingPage() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 8 characters"
+
               style={{ ...authInputStyle(), paddingRight: 48 }}
             />
             <button
@@ -198,7 +192,7 @@ export default function CompleteOnboardingPage() {
               required
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
-              placeholder="Re-enter your password"
+
               style={{ ...authInputStyle(), paddingRight: 48 }}
             />
             <button

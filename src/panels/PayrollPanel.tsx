@@ -230,7 +230,7 @@ export default function PayrollPanel({ data, mutate, setPrintContent }: PayrollP
           <div style={{ textAlign: 'center', padding: '32px 0' }}>
             <div style={{ fontSize: 28, marginBottom: 8, opacity: 0.3 }}><Banknote size={28} style={{ margin: '0 auto', display: 'block' }} /></div>
             <p style={{ fontFamily: FONT_BODY, color: MUTED, fontSize: 13.5 }}>
-              No payroll posted yet. Select a period above and click <b>Run & Post Payroll</b>.
+              No payroll posted yet.
             </p>
           </div>
         )}

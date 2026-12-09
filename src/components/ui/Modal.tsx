@@ -1,7 +1,7 @@
 import { useEffect, useId } from "react";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
-import { INK, RULE, PAPER_RAISED, MUTED, FONT_BODY, FONT_DISPLAY } from "../../theme/tokens";
+import { INK, RULE, PAPER_RAISED, MUTED, FONT_DISPLAY } from "../../theme/tokens";
 
 type ModalProps = {
   title: string;
@@ -11,7 +11,7 @@ type ModalProps = {
   wide?: boolean;
 };
 
-export default function Modal({ title, sub, onClose, children, wide = false }: ModalProps) {
+export default function Modal({ title, onClose, children, wide = false }: ModalProps) {
   const titleId = useId();
 
   useEffect(() => {
@@ -67,11 +67,6 @@ export default function Modal({ title, sub, onClose, children, wide = false }: M
             <h3 id={titleId} style={{ fontFamily: FONT_DISPLAY, fontSize: 20, fontWeight: 700, color: INK, margin: 0 }}>
               {title}
             </h3>
-            {sub && (
-              <p style={{ fontFamily: FONT_BODY, fontSize: 13, color: MUTED, margin: "6px 0 0", lineHeight: 1.4 }}>
-                {sub}
-              </p>
-            )}
           </div>
           <button
             onClick={onClose}

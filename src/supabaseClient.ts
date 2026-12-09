@@ -1,5 +1,6 @@
 import { createClient, Session } from '@supabase/supabase-js';
 import { normalizeTaxRate } from './utils/invoiceUtils';
+import { canViewFinancialReports } from './lib/permissions';
 import type {
   Account,
   Project,
@@ -51,6 +52,33 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
     lock: noOpLock,
   },
 });
+
+export const FINANCIAL_REPORT_ACCESS_DENIED =
+  'Access denied. You do not have permission to view financial reports.';
+
+export async function requireFinancialReportAccess(permissions: string[]): Promise<void> {
+  const { data: { session }, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  if (!session || !canViewFinancialReports(permissions)) {
+    throw new Error(FINANCIAL_REPORT_ACCESS_DENIED);
+  }
+}
+
+function financialReportError(error: unknown): Error {
+  const errorRecord = typeof error === 'object' && error !== null ? error : null;
+  const errorMessage = error instanceof Error
+    ? error.message
+    : errorRecord && 'message' in errorRecord && typeof errorRecord.message === 'string'
+      ? errorRecord.message
+      : '';
+  if (/permission denied|not authorized|unauthorized|insufficient privilege/i.test(errorMessage)) {
+    return new Error(FINANCIAL_REPORT_ACCESS_DENIED);
+  }
+  if (errorRecord && 'code' in errorRecord && errorRecord.code === '42501') {
+    return new Error(FINANCIAL_REPORT_ACCESS_DENIED);
+  }
+  return error instanceof Error ? error : new Error(errorMessage || String(error ?? 'Financial report request failed.'));
+}
 
 /* ------------------------------------------------------------------ */
 /*  Row mappers (snake_case ↔ camelCase)                                */
@@ -1048,8 +1076,10 @@ export interface ProjectTransactionFilters {
 export async function getReportProjectTransactions(
   filters: ProjectTransactionFilters,
   offset: number,
-  limit: number
+  limit: number,
+  permissions: string[]
 ): Promise<ReportPage<ReportProjectTransactionRow>> {
+  await requireFinancialReportAccess(permissions);
   const { data, error } = await supabase.rpc('rpt_project_transactions', {
     p_project: filters.project,
     p_start_date: filters.startDate ?? null,
@@ -1060,7 +1090,7 @@ export async function getReportProjectTransactions(
     p_limit: limit,
     p_offset: offset,
   });
-  if (error) throw error;
+  if (error) throw financialReportError(error);
   const rows = (data ?? []) as ReportProjectTransactionRow[];
   const totalCount = Number(rows[0]?.total_count ?? 0);
   return { rows, totalCount, hasMore: offset + rows.length < totalCount };
@@ -1162,28 +1192,32 @@ export interface ReportProfitLossRow {
 export async function getReportProfitAndLoss(
   startDate: string,
   endDate: string,
-  project: string
+  project: string,
+  permissions: string[]
 ): Promise<ReportProfitLossRow[]> {
+  await requireFinancialReportAccess(permissions);
   const { data, error } = await supabase.rpc('get_profit_and_loss', {
     p_start_date: startDate,
     p_end_date: endDate,
     p_project: project,
   });
-  if (error) throw error;
+  if (error) throw financialReportError(error);
   return (data ?? []) as ReportProfitLossRow[];
 }
 
 export async function getReportProjectPnl(
   startDate: string,
   endDate: string,
-  project: string | null
+  project: string | null,
+  permissions: string[]
 ): Promise<ReportProfitLossRow[]> {
+  await requireFinancialReportAccess(permissions);
   const { data, error } = await supabase.rpc('rpt_project_pnl', {
     p_start_date: startDate,
     p_end_date: endDate,
     p_project: project,
   });
-  if (error) throw error;
+  if (error) throw financialReportError(error);
   return (data ?? []) as ReportProfitLossRow[];
 }
 
@@ -1277,7 +1311,13 @@ export async function getCashFlow(startDate: string, endDate: string): Promise<C
   }));
 }
 
-export async function getProfitAndLoss(startDate: string, endDate: string, project?: string | null): Promise<ProfitLossRow[]> {
+export async function getProfitAndLoss(
+  startDate: string,
+  endDate: string,
+  project: string | null | undefined,
+  permissions: string[]
+): Promise<ProfitLossRow[]> {
+  await requireFinancialReportAccess(permissions);
   const params: Record<string, unknown> = {
     p_start_date: startDate,
     p_end_date: endDate,
@@ -1286,10 +1326,7 @@ export async function getProfitAndLoss(startDate: string, endDate: string, proje
     params.p_project = project;
   }
   const { data, error } = await supabase.rpc('get_profit_and_loss', params);
-  if (error) {
-    console.error('Error fetching P&L:', error);
-    return [];
-  }
+  if (error) throw financialReportError(error);
   return (data ?? []) as ProfitLossRow[];
 }
 
@@ -1298,19 +1335,48 @@ export async function getProfitAndLoss(startDate: string, endDate: string, proje
  * Returns exactly one row sourced from public.get_project_poc(p_project) / public.vw_project_poc.
  * Figures are NULL when poc_computable is false — the UI must NOT fabricate them.
  */
-export async function getProjectPoc(projectId: string): Promise<ProjectPoc | null> {
+export async function getProjectPoc(projectId: string, permissions: string[]): Promise<ProjectPoc | null> {
   if (!projectId || projectId === 'company') return null;
+  await requireFinancialReportAccess(permissions);
   const { data, error } = await supabase.rpc('get_project_poc', {
     p_project: projectId,
   });
-  if (error) {
-    console.error('Error fetching project POC:', error);
-    return null;
-  }
+  if (error) throw financialReportError(error);
   const arr = data as ProjectPoc[] | ProjectPoc | null;
-  if (!arr) return null;
+  if (!arr) throw new Error(FINANCIAL_REPORT_ACCESS_DENIED);
   const row = Array.isArray(arr) ? arr[0] : arr;
-  return (row ?? null) as ProjectPoc | null;
+  if (!row) throw new Error(FINANCIAL_REPORT_ACCESS_DENIED);
+  return row as ProjectPoc;
+}
+
+export interface InvoiceSummaryRow {
+  id: string;
+  currency: string | null;
+  grand_total: number | null;
+  total_ghs: number | null;
+  paid: number | null;
+  balance: number | null;
+  balance_ghs: number | null;
+}
+
+export async function getInvoiceSummaries(
+  invoiceIds: string[],
+  permissions: string[]
+): Promise<InvoiceSummaryRow[]> {
+  await requireFinancialReportAccess(permissions);
+  if (invoiceIds.length === 0) return [];
+
+  const { data, error } = await supabase
+    .from('vw_invoice_summary')
+    .select('id, currency, grand_total, total_ghs, paid, balance, balance_ghs')
+    .in('id', invoiceIds);
+  if (error) throw financialReportError(error);
+  const rows = (data ?? []) as InvoiceSummaryRow[];
+  const returnedIds = new Set(rows.map((row) => row.id));
+  if (invoiceIds.some((id) => !returnedIds.has(id))) {
+    throw new Error(FINANCIAL_REPORT_ACCESS_DENIED);
+  }
+  return rows;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1672,7 +1738,75 @@ interface PayrollRunRow {
   posted_at?: string | null;
 }
 
+async function currentUserCanViewFinancialReports(): Promise<boolean> {
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!user) return false;
+
+  const { data, error } = await supabase
+    .from('employees')
+    .select('positions:position_id(permissions)')
+    .eq('auth_user_id', user.id)
+    .maybeSingle();
+  if (error) throw error;
+
+  const profile = data as { positions: { permissions?: string[] } | null } | null;
+  return canViewFinancialReports(profile?.positions?.permissions ?? []);
+}
+
+export async function loadPortalState(): Promise<AppData | null> {
+  try {
+    const [
+      { data: settingsData, error: settingsErr },
+      { data: projects, error: projectsErr },
+      { data: employees, error: employeesErr },
+      { data: payrollRuns, error: payrollRunsErr },
+      { data: payrollLines, error: payrollLinesErr },
+    ] = await Promise.all([
+      supabase.from('app_settings').select('data').eq('id', 1).maybeSingle(),
+      supabase.from('projects')
+        .select('id, name, status, project_type, recognition_method'),
+      supabase.from('employees').select('*'),
+      supabase.from('payroll_runs').select('*').order('period', { ascending: false }),
+      supabase.from('payroll_lines').select('*'),
+    ]);
+
+    const firstError = settingsErr || projectsErr || employeesErr || payrollRunsErr || payrollLinesErr;
+    if (firstError) throw firstError;
+
+    const payrollRunsWithLines: PayrollRun[] = (payrollRuns ?? []).map((run: PayrollRunRow) => ({
+      id: run.id,
+      period: run.period,
+      entryNumber: run.entry_number,
+      postedAt: run.posted_at,
+      rows: (payrollLines ?? [])
+        .filter((line: PayrollLineRow & { run_id: string }) => line.run_id === run.id)
+        .map(payrollLineFromRow),
+    }));
+
+    const settings = (settingsData?.data ?? {}) as AppSettingsData;
+    return {
+      ...settings,
+      projects: (projects ?? []).map(projectFromRow),
+      employees: (employees ?? []).map(employeeFromRow),
+      payrollRuns: payrollRunsWithLines,
+    } as AppData;
+  } catch (err) {
+    console.error('Error loading portal data:', err);
+    return null;
+  }
+}
+
 export async function loadLedgerState(): Promise<AppData | null> {
+  try {
+    if (!(await currentUserCanViewFinancialReports())) {
+      return await loadPortalState();
+    }
+  } catch (err) {
+    console.error('Could not verify financial report access; loading restricted portal data:', err);
+    return await loadPortalState();
+  }
+
   try {
     const [
       { data: settingsData, error: settingsErr },

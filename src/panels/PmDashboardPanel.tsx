@@ -218,7 +218,6 @@ export default function PmDashboardPanel({ data, profile }: PmDashboardPanelProp
             <div style={{ textAlign: "center", padding: "24px 0", color: MUTED }}>
               <Briefcase size={32} style={{ margin: "0 auto 12px", opacity: 0.4 }} />
               <p style={{ margin: 0, fontSize: 14 }}>No active projects assigned to you yet.</p>
-              <p style={{ margin: "4px 0 0", fontSize: 12 }}>Projects assigned by your administrator will appear here.</p>
             </div>
           </Card>
         ) : (

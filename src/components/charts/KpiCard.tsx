@@ -4,7 +4,7 @@ import Card from "../ui/Card";
 import { fmt } from "../../utils/format";
 import { GREEN, GOLD, ALERT } from "../../theme/tokens";
 import { PAPER, PAPER_RAISED, RULE, INK, MUTED, FONT_BODY, FONT_DISPLAY, FONT_MONO } from "../../theme/tokens";
-export default function KpiCard({ title, value, icon: Icon, accent, sub, detail }) {
+export default function KpiCard({ title, value, icon: Icon, accent, detail }) {
   const [hovered, setHovered] = useState(false);
   return (
     <div
@@ -24,7 +24,6 @@ export default function KpiCard({ title, value, icon: Icon, accent, sub, detail 
         <h3 style={{ fontFamily: FONT_MONO, fontSize: 24, color: INK, margin: 0 }}>
           GHS {fmt(value)}
         </h3>
-        {sub && <p style={{ fontSize: 11, color: MUTED, margin: "4px 0 0 0" }}>{sub}</p>}
       </Card>
 
       {hovered && detail && (

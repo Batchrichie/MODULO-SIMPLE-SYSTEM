@@ -98,7 +98,7 @@ export default function StageConfirmationPanel({ projectId, projectName, onRefre
       {milestones.length === 0 && (
         <Card style={{ padding: 40, textAlign: 'center' }}>
           <div style={{ fontSize: 14, color: MUTED }}>
-            No milestones defined for this project yet. Add stages in the admin Projects panel.
+            No milestones defined.
           </div>
         </Card>
       )}
@@ -161,16 +161,13 @@ export default function StageConfirmationPanel({ projectId, projectName, onRefre
           onClose={() => { setShowModal(false); setSelectedMilestone(null); setError(''); }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ fontSize: 13, color: MUTED, lineHeight: 1.5 }}>
-              This will mark this stage as confirmed. You can add notes about the completion (e.g., weather conditions, observations).
-            </div>
             <div>
               <label style={labelStyle}>Confirmation Notes</label>
               <textarea
                 style={{ ...inputStyle, minHeight: 100, resize: 'vertical' }}
                 value={confirmNotes}
                 onChange={(e) => setConfirmNotes(e.target.value)}
-                placeholder="e.g. Foundation work completed, inspected by structural engineer. Rain delays on Day 3."
+
               />
             </div>
             {error && (

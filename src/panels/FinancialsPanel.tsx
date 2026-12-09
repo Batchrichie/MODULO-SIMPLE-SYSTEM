@@ -12,7 +12,7 @@ import MiniTable from "../components/ui/MiniTable";
 import { fmt } from "../utils/format";
 import { COMPANY_TEMPLATE } from "../constants/defaults";
 
-import { getTrialBalance, getBalanceSheet, getProfitAndLoss, getCashFlow, getCurrentAssets, getProjectPoc } from "../supabaseClient";
+import { getTrialBalance, getBalanceSheet, getProfitAndLoss, getCashFlow, getCurrentAssets, getProjectPoc, requireFinancialReportAccess } from "../supabaseClient";
 import { computeCashFlowStatement } from "../utils/dashboardUtils";
 import IncomeStatementDocument from "../documents/IncomeStatementDocument";
 import BalanceSheetDocument from "../documents/BalanceSheetDocument";
@@ -20,7 +20,7 @@ import CashFlowDocument from "../documents/CashFlowDocument";
 import TrialBalanceDocument from "../documents/TrialBalanceDocument";
 import type { AppData, ProjectPoc } from "../types";
 
-export default function FinancialsPanel({ data, setPrintContent }: { data: AppData; setPrintContent: (c: any) => void }) {
+export default function FinancialsPanel({ data, permissions, setPrintContent }: { data: AppData; permissions: string[]; setPrintContent: (c: any) => void }) {
   const [view, setView] = useState("company");
 
   // State for database-fetched financials
@@ -30,6 +30,7 @@ export default function FinancialsPanel({ data, setPrintContent }: { data: AppDa
   const [cashFlowRows, setCashFlowRows] = useState<any[]>([]);
   const [pocData, setPocData] = useState<ProjectPoc | null>(null);
   const [loadingFin, setLoadingFin] = useState(true);
+  const [financialError, setFinancialError] = useState<string | null>(null);
 
   const startDate = "2026-01-01";
   const endDate = "2026-12-31";
@@ -47,14 +48,16 @@ export default function FinancialsPanel({ data, setPrintContent }: { data: AppDa
   useEffect(() => {
     async function fetchFinancials() {
       setLoadingFin(true);
+      setFinancialError(null);
       setPocData(null);
       setCashFlowRows([]);
       try {
+        await requireFinancialReportAccess(permissions);
         const fetches: Promise<unknown>[] = [];
 
         // When a project is selected, filter P&L by that project.
         // TB / BS / CF are company-wide only (they only render for view==='company').
-        const plPromise = getProfitAndLoss(startDate, endDate, isProjectView ? view : null);
+        const plPromise = getProfitAndLoss(startDate, endDate, isProjectView ? view : null, permissions);
         fetches.push(plPromise);
 
         if (view === "company") {
@@ -62,7 +65,7 @@ export default function FinancialsPanel({ data, setPrintContent }: { data: AppDa
         }
 
         // Fetch POC data for project views only.
-        const pocPromise = isProjectView ? getProjectPoc(view) : Promise.resolve(null);
+        const pocPromise = isProjectView ? getProjectPoc(view, permissions) : Promise.resolve(null);
         fetches.push(pocPromise);
 
         const results = await Promise.all(fetches);
@@ -92,15 +95,19 @@ export default function FinancialsPanel({ data, setPrintContent }: { data: AppDa
         }
       } catch (err) {
         console.error("Error loading financials:", err);
+        setFinancialError(err instanceof Error ? err.message : "Failed to load financial reports.");
       } finally {
         setLoadingFin(false);
       }
     }
     fetchFinancials();
-  }, [view, isProjectView, data.projects, data.journal.length]);
+  }, [view, isProjectView, data.projects, data.journal.length, permissions]);
 
   if (loadingFin) {
     return <Card><p>Loading financial data...</p></Card>;
+  }
+  if (financialError) {
+    return <Card><p role="alert" style={{ color: ALERT, margin: 0 }}>{financialError}</p></Card>;
   }
 
   // Map plData to the `pl` shape used by the UI
@@ -607,7 +614,6 @@ export default function FinancialsPanel({ data, setPrintContent }: { data: AppDa
 
             <div style={{ marginTop: 22, paddingTop: 16, borderTop: `2px solid ${INK}` }}>
               <div style={{ color: INK, fontSize: 12, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", marginBottom: 8 }}>Reconciliation of Cash and Cash Equivalents</div>
-              <div style={{ color: MUTED, fontSize: 12, marginBottom: 12 }}>All Cash and Bank accounts</div>
               <div style={{ display: "grid", gap: 8, maxWidth: 560 }}>
                 {[
                   { label: `Opening Balance (as of ${startDate})`, value: cashFlow.openingBalance },

@@ -18,10 +18,9 @@ import Button from "../components/ui/Button";
 import { inputStyle, labelStyle } from "../components/ui/styles";
 import ProjectSelect from "../components/ui/ProjectSelect";
 import AccountSelect from "../components/ui/AccountSelect";
-import AccountingPeriodDateNotice from "../components/AccountingPeriodDateNotice";
 import { fmt } from "../utils/format";
 import { assertJournalEntry } from "../validation";
-import { postJournalEntry, findPeriodByDate, loadLedgerState } from "../supabaseClient";
+import { postJournalEntry, loadLedgerState } from "../supabaseClient";
 import { mergePendingRows } from "../lib/data";
 
 /* ---------- helpers ---------- */
@@ -83,8 +82,6 @@ export default function JournalEntryForm({ data, mutate, onDone }: any) {
   const totalCredit = lines.reduce((s, l) => s + (parseFloat(l.credit) || 0), 0);
   const diff = Math.round((totalDebit - totalCredit) * 100) / 100;
   const balanced = diff === 0 && totalDebit > 0;
-
-  const selectedDatePeriod = findPeriodByDate(data.accountingPeriods, date);
 
   function updateLine(i: number, field: string, value: string) {
     setLines((ls) =>
@@ -207,7 +204,6 @@ export default function JournalEntryForm({ data, mutate, onDone }: any) {
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
-          <AccountingPeriodDateNotice period={selectedDatePeriod} showOpen />
         </div>
         <div style={{ flex: "3 1 250px" }}>
           <label style={labelStyle}>Description</label>
@@ -215,7 +211,7 @@ export default function JournalEntryForm({ data, mutate, onDone }: any) {
             style={inputStyle}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="e.g. Paid office rent for July"
+
           />
         </div>
         <div style={{ flex: "1 1 150px" }}>
@@ -299,7 +295,7 @@ export default function JournalEntryForm({ data, mutate, onDone }: any) {
                           e.target.value.replace(/[^0-9.]/g, "")
                         )
                       }
-                      placeholder="0.00"
+
                     />
                     {enteredDebit > 0 && totals && (
                       <div
@@ -333,7 +329,7 @@ export default function JournalEntryForm({ data, mutate, onDone }: any) {
                           e.target.value.replace(/[^0-9.]/g, "")
                         )
                       }
-                      placeholder="0.00"
+
                     />
                     {enteredCredit > 0 && totals && (
                       <div

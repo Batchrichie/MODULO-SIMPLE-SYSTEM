@@ -79,7 +79,7 @@ export default function SiteReportForm({ projectId, onSubmitted }: Props) {
             style={inputStyle}
             value={form.weather}
             onChange={(e) => setForm({ ...form, weather: e.target.value })}
-            placeholder="e.g. Sunny, 32C"
+
           />
         </div>
         <div style={{ flex: '1 1 120px' }}>
@@ -89,7 +89,7 @@ export default function SiteReportForm({ projectId, onSubmitted }: Props) {
             style={inputStyle}
             value={form.workersPresent}
             onChange={(e) => setForm({ ...form, workersPresent: e.target.value })}
-            placeholder="e.g. 12"
+
           />
         </div>
         <div style={{ flex: '1 1 100%' }}>
@@ -98,7 +98,7 @@ export default function SiteReportForm({ projectId, onSubmitted }: Props) {
             style={{ ...inputStyle, minHeight: 80, resize: 'vertical' }}
             value={form.notes}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
-            placeholder="Describe work done, materials used, visitors, observations..."
+
           />
         </div>
 

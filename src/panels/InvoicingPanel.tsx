@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Plus, Trash2, Printer, Banknote } from "lucide-react";
 import { INK, GREEN, ALERT, MUTED } from "../theme/tokens";
 import Card from "../components/ui/Card";
@@ -11,7 +11,8 @@ import Modal from "../components/ui/Modal";
 import { inputStyle } from "../components/ui/styles";
 import { fmt } from "../utils/format";
 import { mergePendingRows } from "../lib/data";
-import { db, supabase, voidInvoiceRpc, loadLedgerState } from "../supabaseClient";
+import { db, getInvoiceSummaries, voidInvoiceRpc, loadLedgerState } from "../supabaseClient";
+import { canViewFinancialReports } from "../lib/permissions";
 import { confirmAsync } from "../components/ui/Notifications";
 import { computeInvoiceTotals, getInvoiceBalance, getInvoicePaidAmount, getInvoiceGrandTotalGHS } from "../utils/invoiceUtils";
 import NewInvoiceForm from "./NewInvoiceForm";
@@ -20,7 +21,7 @@ import InvoiceDocument from "../documents/InvoiceDocument";
 import ReceiptDocument from "../documents/ReceiptDocument";
 import type { InvoicingPanelProps, Invoice, InvoiceStatus } from "../types";
 
-export default function InvoicingPanel({ data, mutate, setPrintContent }: InvoicingPanelProps) {
+export default function InvoicingPanel({ data, permissions, mutate, setPrintContent }: InvoicingPanelProps & { permissions: string[] }) {
   const [showNew, setShowNew] = useState(false);
   const [payingInv, setPayingInv] = useState<Invoice | null>(null);
   const [cloneSource, setCloneSource] = useState<Invoice | null>(null);
@@ -113,38 +114,36 @@ export default function InvoicingPanel({ data, mutate, setPrintContent }: Invoic
     }
   }
 
-  const visibleInvoices = showVoided
-    ? data.invoices
-    : data.invoices.filter((inv) => inv.status !== "Void");
+  const visibleInvoices = useMemo(
+    () => showVoided ? data.invoices : data.invoices.filter((inv) => inv.status !== "Void"),
+    [data.invoices, showVoided]
+  );
 
   const [summaries, setSummaries] = useState<Record<string, any>>({});
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Fetch precomputed invoice summaries from DB view for visible invoices
     const ids = visibleInvoices.map((i) => i.id);
-    if (ids.length === 0) {
-      setSummaries({});
-      return;
-    }
     let cancelled = false;
-    (async () => {
-      const { data: rows, error } = await supabase
-        .from("vw_invoice_summary")
-        .select("id, currency, grand_total, total_ghs, paid, balance, balance_ghs")
-        .in("id", ids);
-      if (error) {
-        console.error("Failed to load invoice summaries:", error);
-        return;
-      }
+    setSummaryLoading(true);
+    setSummaryError(null);
+    getInvoiceSummaries(ids, permissions).then((rows) => {
       if (cancelled) return;
       const map: Record<string, any> = {};
-      (rows || []).forEach((r: any) => (map[r.id] = r));
+      rows.forEach((r) => (map[r.id] = r));
       setSummaries(map);
-    })();
+    }).catch((error: unknown) => {
+      if (cancelled) return;
+      setSummaries({});
+      setSummaryError(error instanceof Error ? error.message : "Failed to load invoice summaries.");
+    }).finally(() => {
+      if (!cancelled) setSummaryLoading(false);
+    });
     return () => {
       cancelled = true;
     };
-  }, [visibleInvoices]);
+  }, [visibleInvoices, permissions]);
 
   function doPrint(target) {
     const inv = data.invoices.find((i) => i.id === target.invId);
@@ -255,6 +254,16 @@ export default function InvoicingPanel({ data, mutate, setPrintContent }: Invoic
       )}
     </div>
   );
+
+  if (!canViewFinancialReports(permissions)) {
+    return <Card><p role="alert" style={{ color: ALERT, margin: 0 }}>Access denied. You do not have permission to view financial reports.</p></Card>;
+  }
+  if (summaryLoading) {
+    return <Card><p role="status" style={{ margin: 0 }}>Loading invoice summaries…</p></Card>;
+  }
+  if (summaryError) {
+    return <Card><p role="alert" style={{ color: ALERT, margin: 0 }}>{summaryError}</p></Card>;
+  }
 
   return (
     <div>

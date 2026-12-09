@@ -1,5 +1,5 @@
 import React from 'react';
-import { INK, MUTED, RULE, FONT_DISPLAY, FONT_BODY } from '../../theme/tokens';
+import { INK, RULE, FONT_DISPLAY } from '../../theme/tokens';
 
 interface Props {
   children: React.ReactNode;
@@ -7,7 +7,7 @@ interface Props {
   action?: React.ReactNode;
 }
 
-export default function SectionTitle({ children, sub, action }: Props) {
+export default function SectionTitle({ children, action }: Props) {
   return (
     <div
       style={{
@@ -34,18 +34,6 @@ export default function SectionTitle({ children, sub, action }: Props) {
         >
           {children}
         </h2>
-        {sub && (
-          <div
-            style={{
-              marginTop: 4,
-              fontFamily: FONT_BODY,
-              fontSize: 13,
-              color: MUTED,
-            }}
-          >
-            {sub}
-          </div>
-        )}
       </div>
       {action && <div style={{ flexShrink: 0 }}>{action}</div>}
     </div>

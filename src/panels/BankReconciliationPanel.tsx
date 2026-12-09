@@ -194,7 +194,7 @@ export default function BankReconciliationPanel({ data, mutate }: PanelProps) {
         <div style={{ marginBottom: 16 }}>
           <div style={{ position: 'relative' }}>
             <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: MUTED, pointerEvents: 'none' }} />
-            <input style={{ ...inputStyle, paddingLeft: 36 }} placeholder='Search by entry #, description, or date...' value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+            <input style={{ ...inputStyle, paddingLeft: 36 }} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
           </div>
         </div>
 
@@ -281,7 +281,6 @@ export default function BankReconciliationPanel({ data, mutate }: PanelProps) {
             <AlertTriangle size={18} color={GOLD} />
             <div>
               <div style={{ fontWeight: 600, fontSize: 14, color: INK }}>No payment accounts found</div>
-              <div style={{ fontSize: 13, color: MUTED, marginTop: 2 }}>Go to Chart of Accounts and mark your bank accounts as "Payment Account" to enable reconciliation.</div>
             </div>
           </div>
         </Card>
@@ -293,7 +292,6 @@ export default function BankReconciliationPanel({ data, mutate }: PanelProps) {
             <Landmark size={24} color={MUTED} />
           </div>
           <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 16, color: INK, marginBottom: 6 }}>No reconciliations yet</div>
-          <div style={{ fontSize: 13, color: MUTED, marginBottom: 20, maxWidth: 360, margin: '0 auto 20px', lineHeight: 1.5 }}>Start by matching your bank statement to the ledger. Select a payment account and enter your statement balance.</div>
           <Button onClick={() => setShowNewModal(true)} icon={Plus}>New Reconciliation</Button>
         </Card>
       )}
@@ -362,7 +360,7 @@ export default function BankReconciliationPanel({ data, mutate }: PanelProps) {
                 <label style={labelStyle}>Statement Balance (GHS)</label>
                 <input type='text' style={inputStyle} value={statementBalance}
                   onChange={e => setStatementBalance(e.target.value.replace(/[^0-9.]/g, ''))}
-                  placeholder='0.00' />
+ />
               </div>
             </div>
             <Button onClick={createReconciliation} icon={Plus} fullWidth>Start Reconciliation</Button>

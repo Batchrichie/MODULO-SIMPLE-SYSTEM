@@ -84,8 +84,7 @@ export default function MediaLibraryPanel({ projectId }: Props) {
           onClick={() => { const input = document.createElement('input'); input.type = 'file'; input.multiple = true; input.accept = 'image/*,video/mp4,application/pdf'; input.onchange = (e) => handleUpload((e.target as HTMLInputElement).files); input.click(); }}
         >
           <Upload size={24} style={{ color: MUTED, marginBottom: 8 }} />
-          <div style={{ fontSize: 13, color: INK, fontWeight: 600, fontFamily: FONT_BODY }}>Drop files here or click to upload</div>
-          <div style={{ fontSize: 11, color: MUTED, marginTop: 4 }}>Images, PDFs, MP4 videos — max 50 MB each</div>
+          <div style={{ fontSize: 13, color: INK, fontWeight: 600, fontFamily: FONT_BODY }}>Upload</div>
           {uploading && <div style={{ marginTop: 8, fontSize: 12, color: MUTED }}>Uploading…</div>}
         </div>
       )}

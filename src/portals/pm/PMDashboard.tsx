@@ -351,7 +351,7 @@ function OverviewTab({
       <Card>
         <div style={{ fontSize: 13, fontWeight: 700, fontFamily: FONT_BODY, color: INK, marginBottom: 14 }}>Recent Activity</div>
         {recentActivity.length === 0 && (
-          <div style={{ fontSize: 13, color: MUTED }}>No activity yet. Start by confirming milestones or logging issues.</div>
+          <div style={{ fontSize: 13, color: MUTED }}>No activity yet.</div>
         )}
         {recentActivity.map((item, idx) => (
           <div

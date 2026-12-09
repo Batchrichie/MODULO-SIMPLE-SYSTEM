@@ -323,7 +323,7 @@ export default function FieldActivityFeed() {
       // 1. Load ALL projects
       const { data: projData, error: projErr } = await supabase
         .from('projects')
-        .select('*');
+        .select('id, name');
 
       if (projErr) throw projErr;
       const projList = (projData ?? []) as ProjectRow[];
@@ -581,9 +581,6 @@ export default function FieldActivityFeed() {
           <Card style={{ textAlign: 'center', padding: 48 }}>
             <div style={{ fontSize: 15, fontWeight: 600, color: MUTED, fontFamily: FONT_BODY, marginBottom: 6 }}>
               No field activity yet
-            </div>
-            <div style={{ fontSize: 13, color: MUTED, fontFamily: FONT_BODY }}>
-              Activity will appear here once projects start logging milestones, reports, issues, or media.
             </div>
           </Card>
         )}

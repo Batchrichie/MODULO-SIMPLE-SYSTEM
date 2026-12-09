@@ -254,7 +254,7 @@ function ReversalIndicator({
   );
 }
 
-export default function ReportsPanel({ data }: { data: AppData }) {
+export default function ReportsPanel({ data, permissions }: { data: AppData; permissions: string[] }) {
   const today = new Date().toISOString().slice(0, 10);
   const [report, setReport] = useState<ReportKey>('aged');
   const [startDate, setStartDate] = useState('');
@@ -370,6 +370,12 @@ export default function ReportsPanel({ data }: { data: AppData }) {
     setNotice('');
   }
 
+  function handleReportError(loadError: unknown, prefix = '') {
+    const message = errorText(loadError);
+    if (/access denied/i.test(message)) clearReportData();
+    setError(`${prefix}${message}`);
+  }
+
   function selectReport(next: ReportKey) {
     setReport(next);
     clearReportData();
@@ -443,7 +449,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       accountCode: account || undefined,
       sortBy: sortBy === 'projectAccount' ? 'account' : sortBy === 'amount' ? 'amount' : 'date',
       sortDirection,
-    }, offset, limit);
+    }, offset, limit, permissions);
   }
 
   function loadAccountSummaryPage(offset: number, limit: number) {
@@ -519,7 +525,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       if (report === 'project') {
         if (!startDate || !endDate) throw new Error('Select both a start date and an end date for the project financial report.');
         const [summary, pageResult] = await Promise.all([
-          getReportProjectPnl(startDate, endDate, project || null),
+          getReportProjectPnl(startDate, endDate, project || null, permissions),
           loadVisiblePage(nextPage * PROJECT_TRANSACTION_PAGE_SIZE, PROJECT_TRANSACTION_PAGE_SIZE, loadProjectTransactionPage),
         ]);
         if (pageResult.resetPage) setPage(0);
@@ -555,7 +561,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       setJournalLoaded(true);
       setHasMore(result.hasMore);
     } catch (loadError) {
-      setError(errorText(loadError));
+      handleReportError(loadError);
     } finally {
       setLoading(false);
     }
@@ -570,7 +576,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       if (!entry) throw new Error('The journal entry could not be found or is not visible to your account.');
       setOpenedJournal(entry);
     } catch (loadError) {
-      setError(errorText(loadError));
+      handleReportError(loadError);
     } finally {
       setLoading(false);
     }
@@ -594,7 +600,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       setHasMore(result.hasMore);
       setLedgerLoaded(true);
     } catch (loadError) {
-      setError(errorText(loadError));
+      handleReportError(loadError);
     } finally {
       setLoading(false);
     }
@@ -699,7 +705,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       } else if (report === 'project') {
         if (!startDate || !endDate) throw new Error('Select both a start date and an end date before printing this report.');
         const [summary, firstPage] = await Promise.all([
-          getReportProjectPnl(startDate, endDate, project || null),
+          getReportProjectPnl(startDate, endDate, project || null, permissions),
           loadProjectTransactionPage(0, PROJECT_TRANSACTION_PAGE_SIZE),
         ]);
         const rows = [...firstPage.rows];
@@ -831,7 +837,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       window.print();
     } catch (printError) {
       cleanup();
-      setError(`Could not print report: ${errorText(printError)}`);
+      handleReportError(printError, 'Could not print report: ');
     } finally {
       setLoading(false);
     }
@@ -899,7 +905,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       if (report === 'project') {
         if (!startDate || !endDate) throw new Error('Apply a date range before exporting this report.');
         const [summary, allRows] = await Promise.all([
-          getReportProjectPnl(startDate, endDate, project || null),
+          getReportProjectPnl(startDate, endDate, project || null, permissions),
           loadReportPages(PROJECT_TRANSACTION_PAGE_SIZE, loadProjectTransactionPage),
         ]);
         const income = summary.filter((row) => row.type === 'Income').reduce((sum, row) => sum + Number(row.amount || 0), 0);
@@ -989,7 +995,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
         })),
       }]);
     } catch (exportError) {
-      setError(`Could not export report: ${errorText(exportError)}`);
+      handleReportError(exportError, 'Could not export report: ');
     } finally {
       setLoading(false);
     }
@@ -1116,13 +1122,13 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           {report === 'expenses' && (
             <>
               <Field label="Expense account">
-                <AccountSelect value={expenseAccount} onChange={setExpenseAccount} accounts={allAccounts} filterTypes={['Expense']} placeholder="Any expense account" />
+                <AccountSelect value={expenseAccount} onChange={setExpenseAccount} accounts={allAccounts} filterTypes={['Expense']} />
               </Field>
               <Field label="Payment account">
-                <AccountSelect value={paymentAccount} onChange={setPaymentAccount} accounts={allAccounts} filterFn={(item) => Boolean(item.isPaymentAccount)} placeholder="Any payment account" />
+                <AccountSelect value={paymentAccount} onChange={setPaymentAccount} accounts={allAccounts} filterFn={(item) => Boolean(item.isPaymentAccount)} />
               </Field>
               <Field label="Vendor / payee">
-                <input style={reportInputStyle} value={vendor} onChange={(event) => setVendor(event.target.value)} placeholder="Search vendor" />
+                <input style={reportInputStyle} value={vendor} onChange={(event) => setVendor(event.target.value)} />
               </Field>
               <Field label="Status">
                 <select style={reportInputStyle} value={status} onChange={(event) => setStatus(event.target.value as ExpenseRow['status'] | '')}>
@@ -1136,7 +1142,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           )}
           {report === 'journal' && (
             <Field label="Journal number / reference">
-              <input style={reportInputStyle} value={reference} onChange={(event) => setReference(event.target.value)} placeholder="Search journal number" />
+              <input style={reportInputStyle} value={reference} onChange={(event) => setReference(event.target.value)} />
             </Field>
           )}
           {report === 'summary' && (
@@ -1264,16 +1270,9 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       {report === 'account' && (
         <>
           <SectionTitle sub="Opening balance, activity and running balances returned by rpt_account_activity.">Account Activity / General Ledger</SectionTitle>
-          {sortBy !== 'date' && (
-            <Card style={{ marginBottom: 12 }}>
-              <p style={{ margin: 0, color: MUTED, fontSize: 13 }}>
-                Results are sorted by the selected field. Running balances remain the values supplied by the backend; use Date ascending to follow them chronologically.
-              </p>
-            </Card>
-          )}
           <Card>
             {!ledgerLoaded && !loading
-              ? <p style={{ margin: 0, color: MUTED }}>Select an account and apply filters to load activity.</p>
+              ? null
               : (
                 <>
                   {ledgerRows[0] && (
@@ -1307,7 +1306,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
                             <Td label="Entry">{row.entry_id ? <Button size="sm" variant="ghost" onClick={() => void openJournal(row.entry_id)}>Open</Button> : '—'}</Td>
                           </tr>
                         ))}
-                        {ledgerLoaded && ledgerRows.length === 0 && <tr><td colSpan={11} style={{ padding: 14, color: MUTED, textAlign: 'center' }}>No activity or balance row was returned for these filters; opening and closing balances are unavailable in this response.</td></tr>}
+                        {ledgerLoaded && ledgerRows.length === 0 && <tr><td colSpan={11} style={{ padding: 14, color: MUTED, textAlign: 'center' }}>No results.</td></tr>}
                       </tbody>
                     </table>
                   </TableScroll>
@@ -1337,7 +1336,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           )}
           <Card>
             {!projectLoaded && !loading
-              ? <p style={{ margin: 0, color: MUTED }}>Select a project filter and date range, then apply filters.</p>
+              ? null
               : (
                 <>
                   <TableScroll>
@@ -1378,7 +1377,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           <SectionTitle sub="Rows, posting values and linked journal references returned by rpt_expense_register.">Expense Register</SectionTitle>
           <Card>
             {!expensePage && !loading
-              ? <p style={{ margin: 0, color: MUTED }}>Apply filters to load the expense register.</p>
+              ? null
               : (
                 <>
                   {expensePage && (
@@ -1422,7 +1421,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           <SectionTitle sub="Opening balance, period activity and closing balance returned by rpt_account_summary.">Account Summary</SectionTitle>
           <Card>
             {!summaryLoaded && !loading
-              ? <p style={{ margin: 0, color: MUTED }}>Apply filters to load the account summary.</p>
+              ? null
               : (
                 <>
                   <TableScroll>
@@ -1464,7 +1463,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           <SectionTitle sub="Journal headers and every debit/credit line, including reversals.">Journal Transaction Report</SectionTitle>
           <Card>
             {!journalLoaded && !loading
-              ? <p style={{ margin: 0, color: MUTED }}>Apply filters to load journal entries.</p>
+              ? null
               : (
                 <>
                   <TableScroll>

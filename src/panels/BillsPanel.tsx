@@ -1,5 +1,5 @@
 import React, { useState, useRef } from "react";
-import { Plus, Banknote, Check, AlertTriangle } from "lucide-react";
+import { Plus, Banknote, Check } from "lucide-react";
 import { INK, GREEN, ALERT, MUTED, FONT_BODY } from "../theme/tokens";
 import Card from "../components/ui/Card";
 import SectionTitle from "../components/ui/SectionTitle";
@@ -11,10 +11,9 @@ import Modal from "../components/ui/Modal";
 import { inputStyle, labelStyle } from "../components/ui/styles";
 import ProjectSelect from "../components/ui/ProjectSelect";
 import AccountSelect from "../components/ui/AccountSelect";
-import AccountingPeriodDateNotice from "../components/AccountingPeriodDateNotice";
 import { fmt, projectName } from "../utils/format";
 import { mergePendingRows } from "../lib/data";
-import { findDefaultPaymentAccount, postBill, postBillPayment, findPeriodByDate, loadLedgerState } from "../supabaseClient";
+import { findDefaultPaymentAccount, postBill, postBillPayment, loadLedgerState } from "../supabaseClient";
 import type { PanelProps, Bill, BillPayment } from "../types";
 
 export default function BillsPanel({ data, mutate }: PanelProps) {
@@ -38,9 +37,6 @@ export default function BillsPanel({ data, mutate }: PanelProps) {
   const apAccounts = data.accounts.filter((a) => a.role === "ap");
   const paymentAccounts = data.accounts.filter((a) => a.isPaymentAccount);
 
-  const billDatePeriod = findPeriodByDate(data.accountingPeriods, date);
-  const closedBillDueDatePeriod = dueDate ? findPeriodByDate(data.accountingPeriods, dueDate) : null;
-  const showBillDueDateClosedWarn = closedBillDueDatePeriod?.status === "closed";
 
   async function createBill() {
     if (billSubmissionLock.current) return;
@@ -245,26 +241,19 @@ export default function BillsPanel({ data, mutate }: PanelProps) {
 
       {showNew && <Modal title="New Vendor Bill" sub="Record what you owe a vendor." onClose={() => setShowNew(false)}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-          <div style={{ flex: "1 1 150px" }}><label style={labelStyle}>Vendor</label><input style={inputStyle} value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="e.g. Shell Ghana" /></div>
-          <div style={{ flex: "2 1 200px" }}><label style={labelStyle}>Description</label><input style={inputStyle} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Diesel for generators" /></div>
-          <div style={{ flex: "1 1 120px" }}><label style={labelStyle}>Amount (GHS)</label><input style={inputStyle} value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="0.00" /></div>
+          <div style={{ flex: "1 1 150px" }}><label style={labelStyle}>Vendor</label><input style={inputStyle} value={vendor} onChange={(e) => setVendor(e.target.value)} /></div>
+          <div style={{ flex: "2 1 200px" }}><label style={labelStyle}>Description</label><input style={inputStyle} value={description} onChange={(e) => setDescription(e.target.value)} /></div>
+          <div style={{ flex: "1 1 120px" }}><label style={labelStyle}>Amount (GHS)</label><input style={inputStyle} value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} /></div>
           <div style={{ flex: "1 1 120px" }}>
             <label style={labelStyle}>Date</label>
             <input type="date" style={inputStyle} value={date} onChange={(e) => setDate(e.target.value)} />
-            <AccountingPeriodDateNotice period={billDatePeriod} />
           </div>
           <div style={{ flex: "1 1 120px" }}>
             <label style={labelStyle}>Due Date</label>
             <input type="date" style={inputStyle} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-            {showBillDueDateClosedWarn && (
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, padding: "8px 12px", borderRadius: 8, background: "var(--alert-bg)", border: `1px dashed ${ALERT}`, color: ALERT, fontSize: 12, fontFamily: FONT_BODY }}>
-                <AlertTriangle size={14} />
-                <span><b>{closedBillDueDatePeriod!.name}</b> is closed. Transactions cannot be posted to this period.</span>
-              </div>
-            )}
           </div>
-          <div style={{ flex: "1 1 150px" }}><label style={labelStyle}>Expense Account *</label><AccountSelect value={expenseAccount} onChange={setExpenseAccount} accounts={expenseAccounts} placeholder="Search expense account…" /></div>
-          <div style={{ flex: "1 1 150px" }}><label style={labelStyle}>AP Account *</label><AccountSelect value={apAccount} onChange={setApAccount} accounts={apAccounts} placeholder="Search AP account…" /></div>
+          <div style={{ flex: "1 1 150px" }}><label style={labelStyle}>Expense Account *</label><AccountSelect value={expenseAccount} onChange={setExpenseAccount} accounts={expenseAccounts} /></div>
+          <div style={{ flex: "1 1 150px" }}><label style={labelStyle}>AP Account *</label><AccountSelect value={apAccount} onChange={setApAccount} accounts={apAccounts} /></div>
           <div style={{ flex: "1 1 150px" }}><label style={labelStyle}>Project</label><ProjectSelect value={project} onChange={setProject} projects={data.projects} /></div>
           <Button onClick={createBill} icon={Plus} fullWidth disabled={postingBill}>{postingBill ? "Posting bill..." : "Post bill"}</Button>
         </div>
@@ -277,10 +266,9 @@ export default function BillsPanel({ data, mutate }: PanelProps) {
             <div style={{ flex: "1 1 150px" }}>
               <label style={labelStyle}>Payment Date</label>
               <input type="date" style={inputStyle} value={date} onChange={(e) => setDate(e.target.value)} />
-              <AccountingPeriodDateNotice period={billDatePeriod} />
             </div>
-            <div style={{ flex: "1 1 150px" }}><label style={labelStyle}>Amount (GHS)</label><input style={inputStyle} value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="0.00" /></div>
-            <div style={{ flex: "1 1 200px" }}><label style={labelStyle}>Paid from *</label><AccountSelect value={paymentAccount} onChange={setPaymentAccount} accounts={paymentAccounts} placeholder="Search payment account…" /></div>
+            <div style={{ flex: "1 1 150px" }}><label style={labelStyle}>Amount (GHS)</label><input style={inputStyle} value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} /></div>
+            <div style={{ flex: "1 1 200px" }}><label style={labelStyle}>Paid from *</label><AccountSelect value={paymentAccount} onChange={setPaymentAccount} accounts={paymentAccounts} /></div>
           </div>
           <Button onClick={() => recordPayment(payingBill)} icon={Check} fullWidth disabled={postingPayment}>{postingPayment ? "Recording payment..." : "Record payment"}</Button>
         </div>
