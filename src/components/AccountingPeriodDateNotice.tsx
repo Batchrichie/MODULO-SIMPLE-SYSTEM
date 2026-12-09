@@ -32,21 +32,29 @@ export default function AccountingPeriodDateNotice({
     <div
       role="status"
       style={{
-        display: "flex",
-        alignItems: "flex-start",
-        gap: 6,
+        display: "grid",
+        gridTemplateColumns: "16px minmax(0, 1fr)",
+        alignItems: "start",
+        columnGap: 8,
         marginTop: 6,
         padding: "8px 12px",
+        width: "100%",
+        boxSizing: "border-box",
         borderRadius: 8,
         background: isOpen ? "var(--success-bg)" : "var(--alert-bg)",
         border: `1px dashed ${color}`,
         color: isOpen ? GREEN_DEEP : color,
         fontSize: 12,
+        lineHeight: 1.45,
         fontFamily: FONT_BODY,
       }}
     >
-      {isOpen ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
-      <span>
+      {isOpen ? (
+        <CheckCircle2 size={14} style={{ display: "block", marginTop: 2 }} />
+      ) : (
+        <AlertTriangle size={14} style={{ display: "block", marginTop: 2 }} />
+      )}
+      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
         <b>{name}</b> {status.toUpperCase()}: {message}
       </span>
     </div>
