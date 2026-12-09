@@ -1,6 +1,6 @@
 import { useState, FormEvent } from "react";
 import { signIn, signUp } from "./supabaseClient";
-import { Eye, EyeOff, ArrowRight, Lock, Zap, Globe } from "lucide-react";
+import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import AuthShell, {
   authInputStyle, AuthFieldLabel, AuthErrorBanner, AuthPrimaryButton,
 } from "./components/auth/AuthShell";
@@ -48,36 +48,19 @@ export default function Login(): JSX.Element {
   return (
     <AuthShell
       formTitle={mode === "login" ? "Welcome back" : "Create your account"}
-      formSubtitle={mode === "login"
-        ? "Enter your credentials to access your ledger."
-        : "Get started with Modulo Ledger in seconds."}
-      features={[
-        { icon: Lock, text: "End-to-end encrypted with Supabase Auth", sub: "Zero-knowledge architecture" },
-        { icon: Zap, text: "Real-time financial dashboards", sub: "Live KPIs & cash flow" },
-        { icon: Globe, text: "Multi-user role-based access", sub: "CEO, PM, Accounts & more" },
-      ]}
       footer={(
-        <>
-          <p style={{ marginTop: 28, fontSize: "0.875rem", color: "var(--muted)", textAlign: "center" }}>
-            {mode === "login" ? "Don't have an account?" : "Already have an account?"}{" "}
-            <button
-              type="button"
-              onClick={() => { setMode(mode === "login" ? "signup" : "login"); setError(null); }}
-              style={{
-                background: "none", border: "none", color: "var(--green)",
-                fontWeight: 600, cursor: "pointer", fontSize: "0.875rem",
-              }}
-            >
-              {mode === "login" ? "Create one" : "Sign in"}
-            </button>
-          </p>
-          <p style={{
-            marginTop: 12, fontSize: "0.75rem", color: "var(--muted)", textAlign: "center",
-            display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-          }}>
-            <Lock size={11} /> Secured by Supabase Auth
-          </p>
-        </>
+        <p style={{ marginTop: 28, fontSize: "0.875rem", color: "var(--muted)", textAlign: "center" }}>
+          <button
+            type="button"
+            onClick={() => { setMode(mode === "login" ? "signup" : "login"); setError(null); }}
+            style={{
+              background: "none", border: "none", color: "var(--green)",
+              fontWeight: 600, cursor: "pointer", fontSize: "0.875rem",
+            }}
+          >
+            {mode === "login" ? "Create account" : "Sign in"}
+          </button>
+        </p>
       )}
     >
       {error && <AuthErrorBanner message={error} />}
@@ -90,7 +73,7 @@ export default function Login(): JSX.Element {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@company.com"
+
             style={authInputStyle(!!error)}
           />
         </div>
@@ -103,7 +86,7 @@ export default function Login(): JSX.Element {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
+
               style={{ ...authInputStyle(!!error), paddingRight: 48 }}
             />
             <button
@@ -143,7 +126,7 @@ export default function Login(): JSX.Element {
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="••••••••"
+
                 style={{ ...authInputStyle(!!error), paddingRight: 48 }}
               />
               <button

@@ -124,7 +124,7 @@ export default function AccountsPanel({ data, mutate }) {
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Search accounts by code or name..."
+
           style={{ ...inputStyle, paddingLeft: 36, width: '100%', maxWidth: 420 }}
         />
       </div>
@@ -132,7 +132,6 @@ export default function AccountsPanel({ data, mutate }) {
       {grouped.length === 0 && search.trim() && (
         <Card style={{ textAlign: 'center', padding: '32px 20px', marginBottom: 20 }}>
           <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 15, color: INK, marginBottom: 6 }}>No accounts found</div>
-          <div style={{ fontSize: 13, color: MUTED }}>Try adjusting your search term.</div>
         </Card>
       )}
 
@@ -202,7 +201,6 @@ export default function AccountsPanel({ data, mutate }) {
       {data.accounts.length === 0 && (
         <Card style={{ textAlign: 'center', padding: '40px 20px' }}>
           <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 16, color: INK, marginBottom: 6 }}>No accounts yet</div>
-          <div style={{ fontSize: 13, color: MUTED, marginBottom: 20 }}>Add your chart of accounts to get started.</div>
           <Button onClick={openNew} icon={Plus}>New Account</Button>
         </Card>
       )}
@@ -217,13 +215,13 @@ export default function AccountsPanel({ data, mutate }) {
                 <label style={labelStyle}>Account Code</label>
                 <input style={inputStyle} value={form.code}
                   onChange={e => setForm({ ...form, code: e.target.value })}
-                  placeholder="6600" disabled={!!editingCode} />
+ disabled={!!editingCode} />
               </div>
               <div style={{ flex: '2 1 200px' }}>
                 <label style={labelStyle}>Account Name</label>
                 <input style={inputStyle} value={form.name}
                   onChange={e => setForm({ ...form, name: e.target.value })}
-                  placeholder="Marketing Expense" />
+ />
               </div>
             </div>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
@@ -270,7 +268,6 @@ export default function AccountsPanel({ data, mutate }) {
                   onChange={e => setForm({ ...form, isPaymentAccount: e.target.checked, isDefault: e.target.checked ? form.isDefault : false })}
                   style={{ width: 18, height: 18, accent: GREEN as string }} />
                 <span>Mark as <b>Payment / Bank Account</b></span>
-                <span style={{ fontSize: 12, color: MUTED }}>(enables bank reconciliation)</span>
               </label>
             )}
             {form.isPaymentAccount && (
@@ -279,7 +276,6 @@ export default function AccountsPanel({ data, mutate }) {
                   onChange={e => setForm({ ...form, isDefault: e.target.checked })}
                   style={{ width: 18, height: 18, accent: GOLD as string }} />
                 <span>Set as <b>Default Payment Account</b></span>
-                <span style={{ fontSize: 12, color: MUTED }}>(pre-selected on bill payments, expenses, receipts)</span>
               </label>
             )}
             <Button onClick={saveAccount} icon={editingCode ? Check : Plus} fullWidth>

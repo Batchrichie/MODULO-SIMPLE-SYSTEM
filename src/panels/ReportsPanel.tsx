@@ -1116,13 +1116,13 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           {report === 'expenses' && (
             <>
               <Field label="Expense account">
-                <AccountSelect value={expenseAccount} onChange={setExpenseAccount} accounts={allAccounts} filterTypes={['Expense']} placeholder="Any expense account" />
+                <AccountSelect value={expenseAccount} onChange={setExpenseAccount} accounts={allAccounts} filterTypes={['Expense']} />
               </Field>
               <Field label="Payment account">
-                <AccountSelect value={paymentAccount} onChange={setPaymentAccount} accounts={allAccounts} filterFn={(item) => Boolean(item.isPaymentAccount)} placeholder="Any payment account" />
+                <AccountSelect value={paymentAccount} onChange={setPaymentAccount} accounts={allAccounts} filterFn={(item) => Boolean(item.isPaymentAccount)} />
               </Field>
               <Field label="Vendor / payee">
-                <input style={reportInputStyle} value={vendor} onChange={(event) => setVendor(event.target.value)} placeholder="Search vendor" />
+                <input style={reportInputStyle} value={vendor} onChange={(event) => setVendor(event.target.value)} />
               </Field>
               <Field label="Status">
                 <select style={reportInputStyle} value={status} onChange={(event) => setStatus(event.target.value as ExpenseRow['status'] | '')}>
@@ -1136,7 +1136,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           )}
           {report === 'journal' && (
             <Field label="Journal number / reference">
-              <input style={reportInputStyle} value={reference} onChange={(event) => setReference(event.target.value)} placeholder="Search journal number" />
+              <input style={reportInputStyle} value={reference} onChange={(event) => setReference(event.target.value)} />
             </Field>
           )}
           {report === 'summary' && (
@@ -1264,16 +1264,9 @@ export default function ReportsPanel({ data }: { data: AppData }) {
       {report === 'account' && (
         <>
           <SectionTitle sub="Opening balance, activity and running balances returned by rpt_account_activity.">Account Activity / General Ledger</SectionTitle>
-          {sortBy !== 'date' && (
-            <Card style={{ marginBottom: 12 }}>
-              <p style={{ margin: 0, color: MUTED, fontSize: 13 }}>
-                Results are sorted by the selected field. Running balances remain the values supplied by the backend; use Date ascending to follow them chronologically.
-              </p>
-            </Card>
-          )}
           <Card>
             {!ledgerLoaded && !loading
-              ? <p style={{ margin: 0, color: MUTED }}>Select an account and apply filters to load activity.</p>
+              ? null
               : (
                 <>
                   {ledgerRows[0] && (
@@ -1307,7 +1300,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
                             <Td label="Entry">{row.entry_id ? <Button size="sm" variant="ghost" onClick={() => void openJournal(row.entry_id)}>Open</Button> : '—'}</Td>
                           </tr>
                         ))}
-                        {ledgerLoaded && ledgerRows.length === 0 && <tr><td colSpan={11} style={{ padding: 14, color: MUTED, textAlign: 'center' }}>No activity or balance row was returned for these filters; opening and closing balances are unavailable in this response.</td></tr>}
+                        {ledgerLoaded && ledgerRows.length === 0 && <tr><td colSpan={11} style={{ padding: 14, color: MUTED, textAlign: 'center' }}>No results.</td></tr>}
                       </tbody>
                     </table>
                   </TableScroll>
@@ -1337,7 +1330,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           )}
           <Card>
             {!projectLoaded && !loading
-              ? <p style={{ margin: 0, color: MUTED }}>Select a project filter and date range, then apply filters.</p>
+              ? null
               : (
                 <>
                   <TableScroll>
@@ -1378,7 +1371,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           <SectionTitle sub="Rows, posting values and linked journal references returned by rpt_expense_register.">Expense Register</SectionTitle>
           <Card>
             {!expensePage && !loading
-              ? <p style={{ margin: 0, color: MUTED }}>Apply filters to load the expense register.</p>
+              ? null
               : (
                 <>
                   {expensePage && (
@@ -1422,7 +1415,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           <SectionTitle sub="Opening balance, period activity and closing balance returned by rpt_account_summary.">Account Summary</SectionTitle>
           <Card>
             {!summaryLoaded && !loading
-              ? <p style={{ margin: 0, color: MUTED }}>Apply filters to load the account summary.</p>
+              ? null
               : (
                 <>
                   <TableScroll>
@@ -1464,7 +1457,7 @@ export default function ReportsPanel({ data }: { data: AppData }) {
           <SectionTitle sub="Journal headers and every debit/credit line, including reversals.">Journal Transaction Report</SectionTitle>
           <Card>
             {!journalLoaded && !loading
-              ? <p style={{ margin: 0, color: MUTED }}>Apply filters to load journal entries.</p>
+              ? null
               : (
                 <>
                   <TableScroll>

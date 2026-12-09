@@ -1,23 +1,13 @@
 import React, { useEffect } from "react";
-import type { ComponentType, ReactNode } from "react";
-import { CheckCircle2, Lock } from "lucide-react";
+import type { ReactNode } from "react";
 import CompanyLogo from "./CompanyLogo";
 import {
-  PAPER, PAPER_RAISED, RULE, GREEN, GREEN_DEEP, GOLD, FONT_DISPLAY, FONT_BODY,
+  PAPER, PAPER_RAISED, RULE, GREEN, GREEN_DEEP, FONT_DISPLAY, FONT_BODY,
 } from "../../theme/tokens";
-
-export interface AuthFeature {
-  icon: ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
-  text: string;
-  sub: string;
-}
 
 export interface AuthShellProps {
   formTitle: string;
-  formSubtitle?: string;
   children: ReactNode;
-  features?: AuthFeature[];
-  badges?: string[];
   footer?: ReactNode;
 }
 
@@ -95,10 +85,7 @@ export function AuthPrimaryButton({
 
 export default function AuthShell({
   formTitle,
-  formSubtitle,
   children,
-  features = [],
-  badges = ["GRA Compliant", "IFRS Aligned", "GHS Native"],
   footer,
 }: AuthShellProps) {
   useAuthTheme();
@@ -125,43 +112,6 @@ export default function AuthShell({
           <h1 style={{ fontFamily: FONT_DISPLAY, fontSize: "2.2rem", fontWeight: 800, letterSpacing: -0.5, marginBottom: 10, lineHeight: 1.15 }}>
             Modulo Ledger
           </h1>
-          <p style={{ color: "rgba(255,255,255,0.55)", fontSize: "1rem", lineHeight: 1.7, maxWidth: 380, marginBottom: 40 }}>
-            Secure financial management for modern construction firms. Track projects, invoices, payroll — all in one place.
-          </p>
-
-          {features.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: badges.length > 0 ? 40 : 0 }}>
-              {features.map(({ icon: Icon, text, sub }) => (
-                <div key={text} style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
-                  <div style={{
-                    width: 40, height: 40, borderRadius: 10,
-                    background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.05)",
-                    display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
-                  }}>
-                    <Icon size={18} color={GOLD} strokeWidth={1.8} />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 14, color: "rgba(255,255,255,0.85)", fontWeight: 500, marginBottom: 2 }}>{text}</div>
-                    <div style={{ fontSize: 12, color: "rgba(255,255,255,0.35)" }}>{sub}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {badges.length > 0 && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 16, paddingTop: 24, borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-              {badges.map((label) => (
-                <div key={label} style={{
-                  fontSize: 11, color: "rgba(255,255,255,0.35)", fontWeight: 600,
-                  letterSpacing: 0.5, textTransform: "uppercase", display: "flex", alignItems: "center", gap: 6,
-                }}>
-                  <CheckCircle2 size={12} color="rgba(201,168,76,0.5)" />
-                  {label}
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       </div>
 
@@ -187,22 +137,10 @@ export default function AuthShell({
             <h2 style={{ fontFamily: FONT_DISPLAY, fontSize: "1.5rem", fontWeight: 700, color: "var(--ink)", marginBottom: 4 }}>
               {formTitle}
             </h2>
-            {formSubtitle && (
-              <p style={{ color: "var(--muted)", fontSize: "0.9rem", marginBottom: 24, lineHeight: 1.5 }}>
-                {formSubtitle}
-              </p>
-            )}
             {children}
           </div>
 
-          {footer ?? (
-            <p style={{
-              marginTop: 24, fontSize: "0.75rem", color: "var(--muted)", textAlign: "center",
-              display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-            }}>
-              <Lock size={11} /> Secured by Supabase Auth
-            </p>
-          )}
+          {footer}
         </div>
       </div>
 

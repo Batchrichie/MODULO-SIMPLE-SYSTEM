@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { Banknote, Loader2 } from 'lucide-react';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
+import Modal from '../components/ui/Modal';
 import SectionTitle from '../components/ui/SectionTitle';
 import { inputStyle, labelStyle } from '../components/ui/styles';
 import {
@@ -337,11 +338,10 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
   return <div style={{ fontFamily: FONT_BODY }}>
     <SectionTitle
       sub="Create and manage employee loans, repayment agreements, approvals, and repayment history."
-      action={<Button onClick={() => { setShowCreate((visible) => !visible); setActionError(''); }}>Create Employee Loan</Button>}
+      action={<Button onClick={() => { setShowCreate(true); setActionError(''); }}>Create Employee Loan</Button>}
     >Loans</SectionTitle>
 
-    {showCreate && <Card style={{ marginBottom: 18, border: '1px solid var(--green)' }}>
-      <h3 style={{ marginTop: 0, color: INK, fontFamily: FONT_DISPLAY }}>Create Employee Loan</h3>
+    {showCreate && <Modal title="Create Employee Loan" onClose={() => setShowCreate(false)}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
         <div><label style={labelStyle}>Active employee</label><select style={loanInputStyle} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
           <option value="">Select employee</option>
@@ -364,14 +364,13 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
           {employees.find((employee) => employee.id === employeeId)?.name} · {money(parsedAmount)} · {repaymentType === 'auto' ? 'Automatic' : 'Manual'}
           {repaymentType === 'auto' && expectedMonths && <> · {money(parsedInstallment)} monthly · {expectedMonths} month{expectedMonths === 1 ? '' : 's'} · final installment {money(finalInstallment)}</>}
         </div>
-        {repaymentType === 'auto' && <div style={{ color: MUTED, fontSize: 12, marginTop: 4 }}>Payroll deductions are capped at the outstanding balance and available net salary.</div>}
       </div>}
       {actionError && <div role="alert" style={{ color: ALERT, fontSize: 12, marginTop: 10 }}>{actionError}</div>}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
         <Button variant="ghost" onClick={() => setShowCreate(false)}>Cancel</Button>
         <Button disabled={saving || employees.length === 0} onClick={submitCreate}>{saving ? 'Saving...' : 'Create pending loan'}</Button>
       </div>
-    </Card>}
+    </Modal>}
 
     {actionLoan && <Card style={{ marginBottom: 18, border: '1px solid var(--green)' }}>
       <h3 style={{ marginTop: 0, color: INK, fontFamily: FONT_DISPLAY }}>{actionLoan.status === 'Pending' ? 'Process pending loan' : 'Void active loan'}</h3>
@@ -385,11 +384,11 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
             <Button size="sm" variant={repaymentType === 'auto' ? 'primary' : 'ghost'} onClick={() => setRepaymentType('auto')}>Automatic repayment</Button>
             <Button size="sm" variant={repaymentType === 'manual' ? 'primary' : 'ghost'} onClick={() => setRepaymentType('manual')}>Manual repayment</Button>
           </div>
-          {repaymentType === 'auto' && <input style={{ ...loanInputStyle, marginTop: 12 }} type="number" min="0.01" step="0.01" placeholder="Installment amount" value={installmentAmount} onChange={(event) => setInstallmentAmount(event.target.value)} />}
+          {repaymentType === 'auto' && <input style={{ ...loanInputStyle, marginTop: 12 }} type="number" min="0.01" step="0.01" value={installmentAmount} onChange={(event) => setInstallmentAmount(event.target.value)} />}
         </>}
-        <input style={{ ...loanInputStyle, marginTop: 12 }} placeholder="Rejection reason (optional)" value={rejectionReason} onChange={(event) => setRejectionReason(event.target.value)} />
+        <input style={{ ...loanInputStyle, marginTop: 12 }} value={rejectionReason} onChange={(event) => setRejectionReason(event.target.value)} />
       </>}
-      {isActiveLoan(actionLoan) && <input style={{ ...loanInputStyle, marginTop: 12 }} placeholder="Void reason (required)" value={voidReason} onChange={(event) => setVoidReason(event.target.value)} />}
+      {isActiveLoan(actionLoan) && <input style={{ ...loanInputStyle, marginTop: 12 }} value={voidReason} onChange={(event) => setVoidReason(event.target.value)} />}
       {actionError && <div role="alert" style={{ color: ALERT, fontSize: 12, marginTop: 10 }}>{actionError}</div>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
         <Button variant="ghost" onClick={() => setActionLoan(null)}>Cancel</Button>
@@ -402,7 +401,7 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
     {manualRepaymentLoan && <Card style={{ marginBottom: 18 }}>
       <h3 style={{ marginTop: 0, color: INK, fontFamily: FONT_DISPLAY }}>Record manual repayment</h3>
       <div style={{ color: MUTED, fontSize: 13, marginBottom: 10 }}>{manualRepaymentLoan.employee?.name || manualRepaymentLoan.employee_id} · outstanding {money(manualRepaymentLoan.balance_remaining)}</div>
-      <input style={loanInputStyle} type="number" min="0.01" step="0.01" placeholder="Repayment amount" value={manualRepaymentAmount} onChange={(event) => setManualRepaymentAmount(event.target.value)} />
+      <input style={loanInputStyle} type="number" min="0.01" step="0.01" value={manualRepaymentAmount} onChange={(event) => setManualRepaymentAmount(event.target.value)} />
       {actionError && <div role="alert" style={{ color: ALERT, fontSize: 12, marginTop: 10 }}>{actionError}</div>}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
         <Button variant="ghost" onClick={() => setManualRepaymentLoan(null)}>Cancel</Button>
@@ -414,7 +413,7 @@ export default function LoansPanel({ profile }: { profile: UserProfile }) {
       <Card style={{ marginBottom: 18 }}>
         <h3 style={{ marginTop: 0, color: INK, fontFamily: FONT_DISPLAY }}>Loan register</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
-          <input style={loanInputStyle} aria-label="Search loans" placeholder="Search employee, reason, or loan ID" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+          <input style={loanInputStyle} aria-label="Search loans" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
           <select style={loanInputStyle} aria-label="Filter by employee" value={employeeFilter} onChange={(event) => { setEmployeeFilter(event.target.value); setPage(1); }}>
             <option value="">All employees</option>
             {employeeOptions.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}

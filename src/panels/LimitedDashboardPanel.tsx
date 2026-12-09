@@ -207,7 +207,6 @@ export default function LimitedDashboardPanel({ data, profile, setTab }: Limited
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 2 }}>My Payslips</div>
-                <div style={{ fontSize: 12, color: MUTED }}>View and download your payslip history</div>
               </div>
               <ArrowRight size={16} style={{ color: MUTED }} />
             </Card>
@@ -221,7 +220,6 @@ export default function LimitedDashboardPanel({ data, profile, setTab }: Limited
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 2 }}>My Statement</div>
-                <div style={{ fontSize: 12, color: MUTED }}>Year-to-date earnings and tax summary</div>
               </div>
               <ArrowRight size={16} style={{ color: MUTED }} />
             </Card>

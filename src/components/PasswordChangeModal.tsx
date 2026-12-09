@@ -64,7 +64,7 @@ export default function PasswordChangeModal({ employeeId, employeeName, onComple
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               style={{ ...authInputStyle(), paddingRight: 44 }}
-              placeholder="At least 8 characters"
+
             />
             <button
               type="button"
@@ -87,7 +87,7 @@ export default function PasswordChangeModal({ employeeId, employeeName, onComple
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               style={{ ...authInputStyle(), paddingRight: 44 }}
-              placeholder="Re-enter password"
+
             />
             <button
               type="button"

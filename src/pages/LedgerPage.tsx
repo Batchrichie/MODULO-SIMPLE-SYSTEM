@@ -483,11 +483,6 @@ export default function LedgerPage({ data, setTab, setPrintContent }: LedgerPage
           <div style={{ fontSize: 15, fontWeight: 600, color: INK, marginBottom: 6 }}>
             {hasFilters ? "No transactions in this period" : "No activity yet"}
           </div>
-          <div style={{ fontSize: 13, color: MUTED, maxWidth: 360, margin: "0 auto" }}>
-            {hasFilters
-              ? "Try a wider date range or switch to All time to see the full account history."
-              : "Journal entries posted to this account will appear here with a running balance."}
-          </div>
         </Card>
       )}
 

@@ -4,11 +4,10 @@ import { INK, MUTED, FONT_BODY, ALERT } from "../theme/tokens";
 import Button from "../components/ui/Button";
 import { inputStyle, labelStyle } from "../components/ui/styles";
 import AccountSelect from "../components/ui/AccountSelect";
-import AccountingPeriodDateNotice from "../components/AccountingPeriodDateNotice";
 import { fmt } from "../utils/format";
 import { getInvoiceBalance } from "../utils/invoiceUtils";
 import { mergePendingRows } from "../lib/data";
-import { recordInvoicePayment, findDefaultPaymentAccount, findPeriodByDate, loadLedgerState } from "../supabaseClient";
+import { recordInvoicePayment, findDefaultPaymentAccount, loadLedgerState } from "../supabaseClient";
 import ReceiptDocument from "../documents/ReceiptDocument";
 import { assertPayment } from "../validation";
 import type { RecordPaymentFormProps } from "../types";
@@ -45,8 +44,6 @@ export default function RecordPaymentForm({ data, mutate, inv, onDone, setPrintC
   const [submitting, setSubmitting] = useState(false);
 
   const paymentAccounts = data.accounts.filter(a => a.isPaymentAccount);
-
-  const paymentDatePeriod = findPeriodByDate(data.accountingPeriods, date);
 
   async function record() {
     const amt = parseFloat(amount);
@@ -147,7 +144,6 @@ export default function RecordPaymentForm({ data, mutate, inv, onDone, setPrintC
         <div style={{ flex: "1 1 150px" }}>
           <label style={labelStyle}>Date</label>
           <input type="date" style={inputStyle} value={date} onChange={(e) => setDate(e.target.value)} />
-          <AccountingPeriodDateNotice period={paymentDatePeriod} />
         </div>
         <div style={{ flex: "1 1 150px" }}>
           <label style={labelStyle}>Amount (GHS)</label>
@@ -188,11 +184,8 @@ export default function RecordPaymentForm({ data, mutate, inv, onDone, setPrintC
             value={paymentAccount}
             onChange={setPaymentAccount}
             accounts={paymentAccounts}
-            placeholder="Search payment account…"
+
           />
-          {paymentAccounts.length === 0 && (
-            <div style={{ fontSize: 11, color: "var(--alert, #A63D40)", marginTop: 4 }}>No payment accounts. Mark accounts in Chart of Accounts first.</div>
-          )}
         </div>
         <div style={{ flex: "1 1 150px" }}>
           <label style={labelStyle}>Reference No.</label>

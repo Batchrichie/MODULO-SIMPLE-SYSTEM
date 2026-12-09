@@ -244,7 +244,7 @@ export default function IssuesPanel({ projectId, onRefresh }: Props) {
                 style={inputStyle}
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
-                placeholder="e.g. Delayed cement delivery"
+
               />
             </div>
             <div>
@@ -265,7 +265,7 @@ export default function IssuesPanel({ projectId, onRefresh }: Props) {
                 style={{ ...inputStyle, minHeight: 80, resize: 'vertical' }}
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
-                placeholder="Provide context, impact, and any suggested actions..."
+
               />
             </div>
             {error && (

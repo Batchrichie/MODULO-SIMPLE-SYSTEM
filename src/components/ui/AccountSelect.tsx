@@ -10,14 +10,12 @@ interface AccountSelectProps {
   accounts: Account[];
   filterTypes?: string[];
   filterFn?: (a: Account) => boolean;
-  placeholder?: string;
   style?: CSSProperties;
   autoFocus?: boolean;
 }
 
 export default function AccountSelect({
   value, onChange, accounts, filterTypes, filterFn,
-  placeholder = "Type or select account...",
   style,
   autoFocus,
 }: AccountSelectProps) {
@@ -127,7 +125,7 @@ export default function AccountSelect({
         onChange={(e) => { setQuery(e.target.value); setOpen(true); setHighlighted(-1); }}
         onFocus={() => { setOpen(true); if (selectedAccount) setQuery(""); }}
         onKeyDown={handleKeyDown}
-        placeholder={placeholder}
+
         autoComplete="off"
         role="combobox"
         aria-expanded={open}

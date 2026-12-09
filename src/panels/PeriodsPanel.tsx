@@ -262,10 +262,6 @@ export default function PeriodsPanel({ data, mutate }: PeriodsPanelProps) {
       hasCurrent: byFy.get(fy)!.some((p) => p.is_current),
     }));
   }, [data.accountingPeriods]);
-  const hasFuturePeriods = (data.accountingPeriods || []).some(
-    (period) => String(period.status).toLowerCase() === "future"
-  );
-
   async function refreshPeriods() {
     const fresh = await getAccountingPeriods();
     mutate((prev) => ({ ...prev, accountingPeriods: fresh }));
@@ -370,9 +366,6 @@ export default function PeriodsPanel({ data, mutate }: PeriodsPanelProps) {
           >
             No accounting periods found
           </div>
-          <div style={{ fontSize: 13, color: MUTED, maxWidth: 520, margin: "0 auto" }}>
-            Contact an administrator to create accounting periods in the database.
-          </div>
         </Card>
       </div>
     );
@@ -385,28 +378,6 @@ export default function PeriodsPanel({ data, mutate }: PeriodsPanelProps) {
       >
         Accounting Periods
       </SectionTitle>
-      {hasFuturePeriods && (
-        <div
-          role="status"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            marginBottom: 14,
-            padding: "10px 12px",
-            borderRadius: 8,
-            background: "rgba(212,175,55,0.12)",
-            border: `1px solid ${GOLD || "#A8761A"}55`,
-            color: GOLD || "#A8761A",
-            fontSize: 12,
-            fontFamily: FONT_BODY,
-          }}
-        >
-          <AlertTriangle size={15} />
-          FUTURE periods cannot be used for posting. They open automatically on their start date; if a start date has passed and the status remains FUTURE, refresh the period list or contact an administrator.
-        </div>
-      )}
-
       {grouped.map((g) => {
         const isExpanded = expandedFys.has(g.fy);
         const sectionId = `fy-section-${String(g.fy).replace(/\s+/g, "-")}`;
@@ -690,7 +661,7 @@ export default function PeriodsPanel({ data, mutate }: PeriodsPanelProps) {
                 value={closeReason}
                 onChange={(e) => setCloseReason(e.target.value)}
                 rows={3}
-                placeholder="Why are you closing this period? (optional)"
+
                 style={{
                   ...inputStyle,
                   resize: "vertical",
@@ -764,7 +735,7 @@ export default function PeriodsPanel({ data, mutate }: PeriodsPanelProps) {
                 value={reopenReason}
                 onChange={(e) => setReopenReason(e.target.value)}
                 rows={3}
-                placeholder="Why are you reopening this period?"
+
                 style={{
                   ...inputStyle,
                   resize: "vertical",

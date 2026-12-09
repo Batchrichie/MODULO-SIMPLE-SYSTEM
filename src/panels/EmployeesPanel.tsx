@@ -375,7 +375,7 @@ export default function EmployeesPanel({ data, mutate }) {
                 style={inputStyle}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="Ama Owusu"
+
               />
             </div>
             <div style={{ flex: "1 1 200px" }}>
@@ -400,9 +400,8 @@ export default function EmployeesPanel({ data, mutate }) {
                 style={inputStyle}
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                placeholder="ama@company.com"
+
               />
-              <span style={{ fontSize: 11, color: MUTED }}>Required to send a portal invite</span>
             </div>
             <div style={{ flex: "1 1 200px" }}>
               <label style={labelStyle}>Phone</label>
@@ -411,7 +410,7 @@ export default function EmployeesPanel({ data, mutate }) {
                 style={inputStyle}
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                placeholder="+233 20 000 0000"
+
               />
             </div>
             <div style={{ flex: "1 1 200px" }}>
@@ -420,7 +419,7 @@ export default function EmployeesPanel({ data, mutate }) {
                 style={inputStyle}
                 value={form.designation}
                 onChange={(e) => setForm({ ...form, designation: e.target.value })}
-                placeholder="Site Engineer"
+
               />
             </div>
             <div style={{ flex: "1 1 150px" }}>
@@ -431,9 +430,8 @@ export default function EmployeesPanel({ data, mutate }) {
                 onChange={(e) =>
                   setForm({ ...form, baseSalary: e.target.value.replace(/[^0-9.]/g, "") })
                 }
-                placeholder="3500"
+
               />
-              <span style={{ fontSize: 11, color: MUTED }}>Payroll currently uses this as gross pay; the database does not store a separate pay type.</span>
             </div>
             <div style={{ flex: "1 1 150px" }}>
               <label style={labelStyle}>SSNIT No.</label>
@@ -441,7 +439,7 @@ export default function EmployeesPanel({ data, mutate }) {
                 style={inputStyle}
                 value={form.ssnitNo}
                 onChange={(e) => setForm({ ...form, ssnitNo: e.target.value })}
-                placeholder="F019506120374"
+
               />
             </div>
             <div style={{ flex: "1 1 150px" }}>
@@ -450,7 +448,7 @@ export default function EmployeesPanel({ data, mutate }) {
                 style={inputStyle}
                 value={form.niaCard}
                 onChange={(e) => setForm({ ...form, niaCard: e.target.value })}
-                placeholder="GHA-XXXXXXXXX-X"
+
               />
             </div>
 
@@ -483,7 +481,6 @@ export default function EmployeesPanel({ data, mutate }) {
                   style={{ width: 16, height: 16, cursor: "pointer" }}
                 />
                 Portal Access
-                <span style={{ fontSize: 11, color: MUTED }}>(can log into employee portal)</span>
               </label>
               <label
                 style={{

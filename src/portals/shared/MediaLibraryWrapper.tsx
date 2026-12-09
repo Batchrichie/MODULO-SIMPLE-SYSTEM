@@ -54,9 +54,6 @@ export default function MediaLibraryWrapper() {
     return (
       <div>
         <SectionTitle sub="Upload and browse project media.">Media Library</SectionTitle>
-        <div style={{ padding: 40, color: MUTED, fontFamily: FONT_BODY, fontSize: 13 }}>
-          You are not assigned to any projects yet. Contact your administrator.
-        </div>
       </div>
     );
   }

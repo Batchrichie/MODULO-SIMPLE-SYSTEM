@@ -582,9 +582,6 @@ export default function FieldActivityFeed() {
             <div style={{ fontSize: 15, fontWeight: 600, color: MUTED, fontFamily: FONT_BODY, marginBottom: 6 }}>
               No field activity yet
             </div>
-            <div style={{ fontSize: 13, color: MUTED, fontFamily: FONT_BODY }}>
-              Activity will appear here once projects start logging milestones, reports, issues, or media.
-            </div>
           </Card>
         )}
 

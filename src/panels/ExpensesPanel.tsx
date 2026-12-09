@@ -11,10 +11,8 @@ import Modal from '../components/ui/Modal';
 import { inputStyle, labelStyle } from '../components/ui/styles';
 import ProjectSelect from '../components/ui/ProjectSelect';
 import AccountSelect from '../components/ui/AccountSelect';
-import AccountingPeriodDateNotice from '../components/AccountingPeriodDateNotice';
 import { fmt, projectName } from '../utils/format';
 import { mergePendingRows } from '../lib/data';
-import { findPeriodByDate } from '../supabaseClient';
 import {
   cancelExpense,
   createExpenseDraft,
@@ -250,7 +248,6 @@ export default function ExpensesPanel({ data, mutate, canCreate, canPost }: Pane
   const draftCount = expenses.filter((expense) => expense.status === 'Draft').length;
   const expenseAccountName = expenseAccounts.find((item) => item.code === account)?.name ?? account;
   const paymentAccountName = paymentAccounts.find((item) => item.code === paymentAccount)?.name ?? paymentAccount;
-  const expenseDatePeriod = findPeriodByDate(data.accountingPeriods, date);
 
   return (
     <div>
@@ -334,20 +331,15 @@ export default function ExpensesPanel({ data, mutate, canCreate, canPost }: Pane
               <div><div style={labelStyle}>Description</div><div>{activeExpense.description}</div></div>
               <div style={{ color: MUTED, fontSize: 12 }}>
                 Suggested accounts: {activeExpense.suggested_expense_account_code ?? 'None'} / {activeExpense.suggested_payment_account_code ?? 'None'}
-                {activeExpense.suggestion_reason && <> · {activeExpense.suggestion_reason}</>}
-                {activeExpense.suggestion_match_count !== null && <> · {activeExpense.suggestion_match_count} match(es)</>}
-                {activeExpense.suggestionTier && <> · {activeExpense.suggestionTier === 'vendor_and_description' ? 'Vendor and description match' : 'Vendor match'}</>}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
                 <div>
                   <label style={labelStyle}>Expense account *</label>
-                  <AccountSelect value={account} onChange={setAccount} accounts={expenseAccounts} placeholder="Choose expense account…" />
-                  <div style={{ marginTop: 5, color: MUTED, fontSize: 11 }}>Backend suggestion: {activeExpense.suggested_expense_account_code ?? 'None'}</div>
+                  <AccountSelect value={account} onChange={setAccount} accounts={expenseAccounts} />
                 </div>
                 <div>
                   <label style={labelStyle}>Payment account *</label>
-                  <AccountSelect value={paymentAccount} onChange={setPaymentAccount} accounts={paymentAccounts} placeholder="Choose payment account…" />
-                  <div style={{ marginTop: 5, color: MUTED, fontSize: 11 }}>Backend suggestion: {activeExpense.suggested_payment_account_code ?? 'None'}</div>
+                  <AccountSelect value={paymentAccount} onChange={setPaymentAccount} accounts={paymentAccounts} />
                 </div>
               </div>
               <div style={{ borderTop: `1px solid ${RULE}`, paddingTop: 12 }}>
@@ -371,7 +363,6 @@ export default function ExpensesPanel({ data, mutate, canCreate, canPost }: Pane
                   </Button>
                 </div>
               )}
-              {!canPost && <div style={{ color: MUTED, fontSize: 12 }}>You can review this draft, but do not have permission to post it.</div>}
             </div>
           ) : (
             <div style={{ display: 'grid', gap: 14 }}>
@@ -379,16 +370,15 @@ export default function ExpensesPanel({ data, mutate, canCreate, canPost }: Pane
                 <div style={{ flex: '1 1 140px' }}>
                   <label style={labelStyle}>Date *</label>
                   <input type="date" style={inputStyle as CSSProperties} value={date} onChange={(event) => setDate(event.target.value)} />
-                  <AccountingPeriodDateNotice period={expenseDatePeriod} />
                 </div>
                 <div style={{ flex: '1 1 120px' }}>
                   <label style={labelStyle}>Amount (GHS) *</label>
-                  <input style={inputStyle as CSSProperties} inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value.replace(/[^0-9.]/g, ''))} placeholder="0.00" />
+                  <input style={inputStyle as CSSProperties} inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value.replace(/[^0-9.]/g, ''))} />
                 </div>
               </div>
-              <div><label style={labelStyle}>Description *</label><input style={inputStyle as CSSProperties} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="e.g. Fuel for site visit" /></div>
+              <div><label style={labelStyle}>Description *</label><input style={inputStyle as CSSProperties} value={description} onChange={(event) => setDescription(event.target.value)} /></div>
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                <div style={{ flex: '1 1 180px' }}><label style={labelStyle}>Vendor / Payee</label><input style={inputStyle as CSSProperties} value={vendor} onChange={(event) => setVendor(event.target.value)} placeholder="e.g. Shell Ghana" /></div>
+                <div style={{ flex: '1 1 180px' }}><label style={labelStyle}>Vendor / Payee</label><input style={inputStyle as CSSProperties} value={vendor} onChange={(event) => setVendor(event.target.value)} /></div>
                 <div style={{ flex: '1 1 180px' }}><label style={labelStyle}>Project</label><ProjectSelect value={project} onChange={setProject} projects={data.projects} /></div>
               </div>
               {error && <div role="alert" style={{ color: ALERT, fontSize: 13 }}>{error}</div>}

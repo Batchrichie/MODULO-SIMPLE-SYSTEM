@@ -632,7 +632,6 @@ export default function App() {
                         <LogOut size={20} color={ALERT} strokeWidth={2} />
                       </div>
                       <div>
-                        <p style={{ fontFamily: FONT_BODY, fontSize: 14, color: MUTED, margin: 0, lineHeight: 1.6 }}>When you log out, your Supabase session will be cleared and you will return to the login screen.</p>
                         {logoutError && <div style={{ background: "#FFEBEE", color: "#A63D40", padding: 12, borderRadius: 8, marginTop: 12, fontSize: 13 }}>{logoutError}</div>}
                       </div>
                     </div>

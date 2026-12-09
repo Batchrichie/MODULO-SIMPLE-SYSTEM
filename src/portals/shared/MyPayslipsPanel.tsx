@@ -166,7 +166,6 @@ export default function MyPayslipsPanel({ data, profile }: MyPayslipsPanelProps)
           <div style={{ textAlign: "center", padding: "32px 0", color: MUTED }}>
             <Banknote size={32} style={{ margin: "0 auto 12px", opacity: 0.4 }} />
             <p style={{ margin: 0, fontSize: 14 }}>No payslips found for your account.</p>
-            <p style={{ margin: "4px 0 0", fontSize: 12 }}>Payslips will appear here once payroll has been processed for your name.</p>
           </div>
         </Card>
       ) : (

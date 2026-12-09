@@ -205,7 +205,6 @@ export default function MyStatementPanel({ data, profile }: MyStatementPanelProp
               <div style={{ fontFamily: FONT_MONO, fontSize: 18, fontWeight: 700, color: GOLD }}>GHS {fmt(employerContributions)}</div>
             </div>
           </div>
-          <div style={{ fontSize: 11, color: MUTED }}>Paid on your behalf to SSNIT</div>
         </Card>
       </div>
 
@@ -222,7 +221,6 @@ export default function MyStatementPanel({ data, profile }: MyStatementPanelProp
                 <span style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 700, color: ALERT }}>{effectiveTaxRate.toFixed(1)}</span>
                 <span style={{ fontSize: 16, color: MUTED }}>%</span>
               </div>
-              <div style={{ fontSize: 11, color: MUTED, marginTop: 4 }}>Of gross income goes to SSNIT + PAYE</div>
             </div>
             <div style={{ flex: "1 1 200px" }}>
               <div style={{ fontSize: 10, color: MUTED, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 4 }}>Take-Home Ratio</div>
@@ -230,7 +228,6 @@ export default function MyStatementPanel({ data, profile }: MyStatementPanelProp
                 <span style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 700, color: GREEN }}>{(100 - effectiveTaxRate).toFixed(1)}</span>
                 <span style={{ fontSize: 16, color: MUTED }}>%</span>
               </div>
-              <div style={{ fontSize: 11, color: MUTED, marginTop: 4 }}>Of gross income reaches your pocket</div>
             </div>
           </div>
 

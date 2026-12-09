@@ -607,7 +607,6 @@ export default function FinancialsPanel({ data, setPrintContent }: { data: AppDa
 
             <div style={{ marginTop: 22, paddingTop: 16, borderTop: `2px solid ${INK}` }}>
               <div style={{ color: INK, fontSize: 12, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", marginBottom: 8 }}>Reconciliation of Cash and Cash Equivalents</div>
-              <div style={{ color: MUTED, fontSize: 12, marginBottom: 12 }}>All Cash and Bank accounts</div>
               <div style={{ display: "grid", gap: 8, maxWidth: 560 }}>
                 {[
                   { label: `Opening Balance (as of ${startDate})`, value: cashFlow.openingBalance },

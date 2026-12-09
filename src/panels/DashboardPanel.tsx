@@ -66,7 +66,7 @@ function ProgressBar({ pct, label }: { pct: number; label?: string }) {
 }
 
 function EmptyState({
-  icon: Icon, title, subtitle,
+  icon: Icon, title,
 }: {
   icon: ComponentType<{ size?: number; style?: React.CSSProperties }>;
   title: string;
@@ -81,13 +81,12 @@ function EmptyState({
         <Icon size={20} style={{ color: "var(--green)", opacity: 0.85 }} />
       </div>
       <div style={{ fontSize: 14, fontWeight: 600, color: INK, marginBottom: 4 }}>{title}</div>
-      {subtitle && <div style={{ fontSize: 12, color: MUTED, maxWidth: 300, margin: "0 auto", lineHeight: 1.5 }}>{subtitle}</div>}
     </div>
   );
 }
 
 function StatCard({
-  label, value, sub, accent, icon: Icon, compact,
+  label, value, accent, icon: Icon, compact,
 }: {
   label: string;
   value: string;
@@ -112,7 +111,6 @@ function StatCard({
       <div style={{ fontFamily: FONT_MONO, fontSize: compact ? 17 : 20, fontWeight: 700, color: INK, lineHeight: 1.2, wordBreak: "break-word" }}>
         {value}
       </div>
-      {sub && <div style={{ fontSize: 11, color: MUTED, marginTop: 6, lineHeight: 1.4 }}>{sub}</div>}
     </Card>
   );
 }
