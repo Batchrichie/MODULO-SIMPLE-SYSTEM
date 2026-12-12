@@ -34,14 +34,31 @@ import {
 import {
   db, loadLedgerState, loadTaxConfig, saveSettings, saveTaxRates,
   savePayeBrackets, getTrialBalance, getBalanceSheet, getProfitAndLoss,
-  getSession, onAuthStateChange, signOut, runPayrollAndFetch
+  getSession, onAuthStateChange, signOut, runPayrollAndFetch,
+  type TrialBalanceRow,
 } from "../supabaseClient";
 import type { AppData, MutateFn, PanelProps, InvoicingPanelProps, PayrollPanelProps,
              NewInvoiceFormProps, RecordPaymentFormProps, InvoiceDocumentProps,
              ReceiptDocumentProps, PayslipProps, ProjectStats } from "../types";
 
 export default function ExportPanel({ data, isMobile }) {
-  function exportExcel() {
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  async function exportExcel() {
+    setExportError(null);
+    setExporting(true);
+    let trialBalance: TrialBalanceRow[];
+    try {
+      trialBalance = await getTrialBalance();
+    } catch (error) {
+      console.error("Failed to load trial balance for export:", error);
+      setExportError(error instanceof Error ? error.message : "Failed to load trial balance.");
+      setExporting(false);
+      return;
+    }
+
+    setExporting(false);
     const wb = XLSX.utils.book_new();
     const coaSheet = XLSX.utils.json_to_sheet(
       data.accounts.map((a) => ({
@@ -71,29 +88,22 @@ export default function ExportPanel({ data, isMobile }) {
     const jSheet = XLSX.utils.json_to_sheet(journalRows);
     XLSX.utils.book_append_sheet(wb, jSheet, "Journal Entries");
 
-    const tbRows = data.accounts
-      .map((a) => {
-        let debit = 0,
-          credit = 0;
-        data.journal.forEach((e) =>
-          e.lines.forEach((l) => {
-            if (l.account === a.code) {
-              debit += l.debit;
-              credit += l.credit;
-            }
-          })
-        );
-        const rawBalance = a.normal === "Debit" ? debit - credit : credit - debit;
-        const isPaymentAbnormal = Boolean(a.isPaymentAccount) && rawBalance < 0;
+    const tbRows = trialBalance
+      .map((row) => {
+        const a = data.accounts.find((account) => account.code === row.code);
+        const debit = Number(row.total_debit) || 0;
+        const credit = Number(row.total_credit) || 0;
+        const rawBalance = a?.normal === "Debit" ? debit - credit : credit - debit;
+        const isPaymentAbnormal = Boolean(a?.isPaymentAccount) && rawBalance < 0;
         const balanceSide = rawBalance >= 0
-          ? (a.normal === "Debit" ? "Dr" : "Cr")
-          : (a.normal === "Debit" ? "Cr" : "Dr");
+          ? (a?.normal === "Debit" ? "Dr" : a ? "Cr" : "Unknown")
+          : (a?.normal === "Debit" ? "Cr" : a ? "Dr" : "Unknown");
         return {
-          Code: a.code,
-          Account: a.name,
+          Code: row.code,
+          Account: row.name,
           "Total Debit": debit,
           "Total Credit": credit,
-          Balance: Math.abs(rawBalance),
+          Balance: Math.abs(Number(row.balance) || 0),
           "Balance Side": balanceSide,
           "Abnormal": isPaymentAbnormal ? "Yes" : "No",
         };
@@ -180,9 +190,15 @@ export default function ExportPanel({ data, isMobile }) {
           onClick={exportExcel}
           icon={FileSpreadsheet}
           fullWidth={isMobile}
+          disabled={exporting}
         >
-          Export to Excel
+          {exporting ? "Preparing export..." : "Export to Excel"}
         </Button>
+        {exportError && (
+          <p role="alert" style={{ color: ALERT, marginBottom: 0 }}>
+            Unable to export complete trial balance: {exportError}
+          </p>
+        )}
       </Card>
     </div>
   );

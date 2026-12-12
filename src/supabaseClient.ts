@@ -1,6 +1,7 @@
 import { createClient, Session } from '@supabase/supabase-js';
 import { normalizeTaxRate } from './utils/invoiceUtils';
 import { canViewFinancialReports } from './lib/permissions';
+import { fetchAllPages } from './lib/pagination';
 import type {
   Account,
   Project,
@@ -52,6 +53,16 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
     lock: noOpLock,
   },
 });
+
+async function loadPagedTable<T>(tableName: string, orderColumn = 'id'): Promise<T[]> {
+  return fetchAllPages<T>(tableName, (from, to) =>
+    supabase
+      .from(tableName)
+      .select('*', { count: 'exact' })
+      .order(orderColumn, { ascending: true })
+      .range(from, to)
+  );
+}
 
 export const FINANCIAL_REPORT_ACCESS_DENIED =
   'Access denied. You do not have permission to view financial reports.';
@@ -268,6 +279,7 @@ function employeeToRow(e: Employee): EmployeeRow {
 }
 
 interface JournalLineRow {
+  entry_id: string;
   account_code: string;
   debit: number;
   credit: number;
@@ -287,6 +299,7 @@ function journalLineToRow(l: JournalLine, entryId: string): JournalLineRow & { e
 
 interface InvoiceItemRow {
   id: string;
+  invoice_id: string;
   line_type?: string | null;
   description?: string | null;
   unit?: string | null;
@@ -319,6 +332,7 @@ function invoiceItemToRow(it: InvoiceItem, invoiceId: string): InvoiceItemRow & 
 
 interface PaymentRow {
   id: string;
+  invoice_id: string;
   date: string;
   amount_ghs?: number | null;
   method?: string | null;
@@ -414,6 +428,7 @@ function invoiceToRow(inv: Invoice): InvoiceRow {
 }
 
 interface PayrollLineRow {
+  run_id: string;
   employee_id: string;
   name?: string | null;
   gross?: number | null;
@@ -950,13 +965,34 @@ export interface TrialBalanceRow {
   balance: number;
 }
 
+export interface JournalSummaryRow {
+  group_key: string | null;
+  total_debit: number;
+  total_credit: number;
+  entry_count: number;
+}
+
+export async function getJournalSummary(
+  startDate: string | null,
+  endDate: string | null,
+  groupBy: 'day' | 'month' | 'year' | null,
+): Promise<JournalSummaryRow[]> {
+  const { data, error } = await supabase.rpc('get_journal_summary', {
+    p_start_date: startDate,
+    p_end_date: endDate,
+    p_group_by: groupBy,
+  });
+  if (error) throw error;
+  return ((data ?? []) as JournalSummaryRow[]).map((row) => ({
+    ...row,
+    total_debit: Number(row.total_debit),
+    total_credit: Number(row.total_credit),
+    entry_count: Number(row.entry_count),
+  }));
+}
+
 export async function getTrialBalance(): Promise<TrialBalanceRow[]> {
-  const { data, error } = await supabase.from('vw_trial_balance').select('*');
-  if (error) {
-    console.error('Error fetching Trial Balance:', error);
-    return [];
-  }
-  return (data ?? []) as TrialBalanceRow[];
+  return loadPagedTable<TrialBalanceRow>('vw_trial_balance', 'code');
 }
 
 export interface LedgerRow {
@@ -1269,12 +1305,7 @@ export async function getReportAccountSummary(
 }
 
 export async function getBalanceSheet(): Promise<TrialBalanceRow[]> {
-  const { data, error } = await supabase.from('vw_balance_sheet').select('*');
-  if (error) {
-    console.error('Error fetching Balance Sheet:', error);
-    return [];
-  }
-  return (data ?? []) as TrialBalanceRow[];
+  return loadPagedTable<TrialBalanceRow>('vw_balance_sheet', 'code');
 }
 
 export interface ProfitLossRow {
@@ -1475,23 +1506,14 @@ export function normalizePeriodRow(raw: Record<string, unknown>): AccountingPeri
 }
 
 export async function getAccountingPeriods(): Promise<AccountingPeriod[]> {
-  try {
-    const { data, error } = await supabase.from('accounting_periods').select('*');
-    if (error) {
-      console.error('Error fetching accounting_periods:', error);
-      return [];
-    }
-    const rows = ((data ?? []) as Record<string, unknown>[]).map(normalizePeriodRow);
-    rows.sort((a, b) => {
-      if (a.year !== b.year) return a.year - b.year;
-      if (a.month !== b.month) return a.month - b.month;
-      return 0;
-    });
-    return rows;
-  } catch (err) {
-    console.error('Unexpected error in getAccountingPeriods:', err);
-    return [];
-  }
+  const rows = (await loadPagedTable<Record<string, unknown>>('accounting_periods'))
+    .map(normalizePeriodRow);
+  rows.sort((a, b) => {
+    if (a.year !== b.year) return a.year - b.year;
+    if (a.month !== b.month) return a.month - b.month;
+    return 0;
+  });
+  return rows;
 }
 
 export async function closeAccountingPeriodRpc(params: {
@@ -1758,21 +1780,20 @@ export async function loadPortalState(): Promise<AppData | null> {
   try {
     const [
       { data: settingsData, error: settingsErr },
-      { data: projects, error: projectsErr },
-      { data: employees, error: employeesErr },
-      { data: payrollRuns, error: payrollRunsErr },
-      { data: payrollLines, error: payrollLinesErr },
+      projects,
+      employees,
+      payrollRuns,
+      payrollLines,
     ] = await Promise.all([
       supabase.from('app_settings').select('data').eq('id', 1).maybeSingle(),
-      supabase.from('projects')
-        .select('id, name, status, project_type, recognition_method'),
-      supabase.from('employees').select('*'),
-      supabase.from('payroll_runs').select('*').order('period', { ascending: false }),
-      supabase.from('payroll_lines').select('*'),
+      loadPagedTable<ProjectRow>('projects'),
+      loadPagedTable<EmployeeRow>('employees'),
+      loadPagedTable<PayrollRunRow>('payroll_runs'),
+      loadPagedTable<PayrollLineRow>('payroll_lines'),
     ]);
 
-    const firstError = settingsErr || projectsErr || employeesErr || payrollRunsErr || payrollLinesErr;
-    if (firstError) throw firstError;
+    if (settingsErr) throw settingsErr;
+    payrollRuns.sort((a, b) => b.period.localeCompare(a.period));
 
     const payrollRunsWithLines: PayrollRun[] = (payrollRuns ?? []).map((run: PayrollRunRow) => ({
       id: run.id,
@@ -1793,7 +1814,7 @@ export async function loadPortalState(): Promise<AppData | null> {
     } as AppData;
   } catch (err) {
     console.error('Error loading portal data:', err);
-    return null;
+    throw err;
   }
 }
 
@@ -1810,43 +1831,44 @@ export async function loadLedgerState(): Promise<AppData | null> {
   try {
     const [
       { data: settingsData, error: settingsErr },
-      { data: accounts, error: accountsErr },
-      { data: projects, error: projectsErr },
-      { data: journalEntries, error: journalEntriesErr },
-      { data: journalLines, error: journalLinesErr },
-      { data: invoices, error: invoicesErr },
-      { data: invoiceItems, error: invoiceItemsErr },
-      { data: payments, error: paymentsErr },
-      { data: employees, error: employeesErr },
-      { data: payrollRuns, error: payrollRunsErr },
-      { data: payrollLines, error: payrollLinesErr },
-      { data: billsData, error: billsErr },
-      { data: billPaymentsData, error: billPaymentsErr },
-  { data: bankRecsData, error: bankRecsErr },
-  { data: bankRecItemsData, error: bankRecItemsErr },
+      accounts,
+      projects,
+      journalEntries,
+      journalLines,
+      invoices,
+      invoiceItems,
+      payments,
+      employees,
+      payrollRuns,
+      payrollLines,
+      billsData,
+      billPaymentsData,
+      bankRecsData,
+      bankRecItemsData,
 ] = await Promise.all([
       supabase.from('app_settings').select('data').eq('id', 1).maybeSingle(),
-      supabase.from('accounts').select('*'),
-      supabase.from('projects').select('*'),
-      supabase.from('journal_entries').select('*').order('date', { ascending: false }),
-      supabase.from('journal_lines').select('*'),
-      supabase.from('invoices').select('*').order('date', { ascending: false }),
-      supabase.from('invoice_items').select('*'),
-      supabase.from('payments').select('*'),
-      supabase.from('employees').select('*'),
-      supabase.from('payroll_runs').select('*').order('period', { ascending: false }),
-      supabase.from('payroll_lines').select('*'),
-      supabase.from('bill_register').select('*').order('date', { ascending: false }),
-      supabase.from('bill_payments').select('*'),
-  supabase.from('bank_reconciliations').select('*').order('statement_date', { ascending: false }),
-  supabase.from('bank_reconciliation_items').select('*'),
+      loadPagedTable<AccountRow>('accounts', 'code'),
+      loadPagedTable<ProjectRow>('projects'),
+      loadPagedTable<JournalEntryRow>('journal_entries'),
+      loadPagedTable<JournalLineRow>('journal_lines'),
+      loadPagedTable<InvoiceRow>('invoices'),
+      loadPagedTable<InvoiceItemRow>('invoice_items'),
+      loadPagedTable<PaymentRow>('payments'),
+      loadPagedTable<EmployeeRow>('employees'),
+      loadPagedTable<PayrollRunRow>('payroll_runs'),
+      loadPagedTable<PayrollLineRow>('payroll_lines'),
+      loadPagedTable<BillRow>('bill_register'),
+      loadPagedTable<BillPaymentRow>('bill_payments'),
+      loadPagedTable<BankReconciliationRow>('bank_reconciliations'),
+      loadPagedTable<BankReconciliationItemRow>('bank_reconciliation_items'),
 ])
 
-    const firstError =
-      settingsErr || accountsErr || projectsErr || journalEntriesErr || journalLinesErr ||
-      invoicesErr || invoiceItemsErr || paymentsErr || employeesErr || payrollRunsErr || payrollLinesErr ||
-      billsErr || billPaymentsErr || bankRecsErr || bankRecItemsErr;
-    if (firstError) throw firstError;
+    if (settingsErr) throw settingsErr;
+    journalEntries.sort((a, b) => b.date.localeCompare(a.date));
+    invoices.sort((a, b) => b.date.localeCompare(a.date));
+    payrollRuns.sort((a, b) => b.period.localeCompare(a.period));
+    billsData.sort((a, b) => b.date.localeCompare(a.date));
+    bankRecsData.sort((a, b) => b.statement_date.localeCompare(a.statement_date));
 
     const journal: JournalEntry[] = (journalEntries ?? []).map((e: JournalEntryRow) => ({
       id: e.id,
@@ -1905,7 +1927,7 @@ export async function loadLedgerState(): Promise<AppData | null> {
   } as AppData;
   } catch (err) {
     console.error('Error loading relational data:', err);
-    return null;
+    throw err;
   }
 }
 

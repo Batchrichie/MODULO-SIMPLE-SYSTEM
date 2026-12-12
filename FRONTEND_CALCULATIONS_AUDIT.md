@@ -211,29 +211,15 @@
 - **Call Sites:** `validation.ts` (assertJournalEntry also does this)
 
 ### 3.3 Trial Balance per Account
-- **File:** `src/panels/LedgerPanel.tsx:43-68`
-- **Calculation:** 
-  ```
-  For each account:
-    debit = sum(line.debit where account matches)
-    credit = sum(line.credit where account matches)
-    rawBalance = (account.normal === "Debit" ? debit - credit : credit - debit)
-    balance = abs(rawBalance)
-    balanceSide = (rawBalance >= 0 ? normal : opposite)
-  ```
-- **DB Fields Used:** `data.accounts[].normal`, `data.journal[].lines[].account/debit/credit`
-- **Output Type:** **DISPLAY ONLY** (trial balance table, KPI cards)
-- **Duplicate:** ⚠️ Nearly identical logic in `ExportPanel.tsx:71-95` for Excel export
+- **File:** `src/panels/LedgerPanel.tsx`, `src/panels/ExportPanel.tsx`
+- **Calculation:** Debit, credit, and balance amounts are loaded from `vw_trial_balance`; the UI formats account normal sides and the aggregate balanced check.
+- **DB Fields Used:** Trial-balance view rows; account normal side for display labels.
+- **Output Type:** **DISPLAY / EXPORT** (trial balance table and Excel worksheet)
 
 ### 3.4 Trial Balance Totals & Balancing Check
-- **File:** `src/panels/LedgerPanel.tsx:65-66`
-- **Calculation:** 
-  ```
-  totalDebit = sum all row.debit
-  totalCredit = sum all row.credit
-  isBalanced = abs(totalDebit - totalCredit) < 0.01
-  ```
-- **DB Fields Used:** Derived from above
+- **File:** `src/panels/LedgerPanel.tsx`
+- **Calculation:** Aggregates debit and credit values returned by `vw_trial_balance`; compares the view totals to determine balance.
+- **DB Fields Used:** `vw_trial_balance.total_debit`, `vw_trial_balance.total_credit`
 - **Output Type:** **DISPLAY ONLY** (footer status indicator)
 
 ### 3.5 accountNormalSide()
@@ -258,17 +244,11 @@
 - **Output Type:** **DISPLAY ONLY** (running balance display)
 
 ### 3.7 Journal Summary Stats
-- **File:** `src/panels/JournalPanel.tsx:152-182`
-- **Calculation:**
-  ```
-  count = number of entries (filtered)
-  totalDebits = sum all lines.debit
-  totalCredits = sum all lines.credit
-  uniqueAccounts = set(account codes touched)
-  first, last = min/max dates
-  ```
-- **DB Fields Used:** `data.journal[].date/lines[].account/debit/credit`
-- **Output Type:** **DISPLAY ONLY** (summary cards in panel)
+- **File:** `src/panels/JournalPanel.tsx`
+- **Calculation:** Counts, debit/credit totals, and day/month/year grouped totals come from `get_journal_summary`; the balanced check compares its returned totals. Unique accounts and first/last displayed dates are derived from the fully loaded journal rows.
+- **DB Fields Used:** Journal summary RPC over `journal_entries` and `journal_lines`; loaded rows for account/date labels.
+- **Output Type:** **DISPLAY ONLY** (summary cards and grouped report)
+- **Entry Amount:** Remains the sum of an entry's debit lines.
 
 ### 3.8 Journal Entry Balanced Status
 - **File:** `src/documents/TrialBalanceDocument.tsx:8`

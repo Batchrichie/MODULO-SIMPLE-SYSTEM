@@ -1,4 +1,5 @@
 import { supabase } from '../supabaseClient';
+import { getRecords } from '../lib/data';
 
 /* ------------------------------------------------------------------ */
 /*  Types (snake_case — matches DB columns)                            */
@@ -60,12 +61,7 @@ export interface MediaRow {
 /* ------------------------------------------------------------------ */
 
 export async function loadMyAssignments(): Promise<AssignmentRow[]> {
-  const { data, error } = await supabase
-    .from('project_assignments')
-    .select('*')
-    .order('project_id');
-  if (error) { console.error('loadMyAssignments:', error); return []; }
-  return (data ?? []) as AssignmentRow[];
+  return getRecords<AssignmentRow>('project_assignments', { order: 'project_id' });
 }
 
 /* ------------------------------------------------------------------ */
@@ -73,24 +69,18 @@ export async function loadMyAssignments(): Promise<AssignmentRow[]> {
 /* ------------------------------------------------------------------ */
 
 export async function loadMilestones(projectId: string): Promise<MilestoneRow[]> {
-  const { data, error } = await supabase
-    .from('project_milestones')
-    .select('*')
-    .eq('project_id', projectId)
-    .order('stage_order');
-  if (error) { console.error('loadMilestones:', error); return []; }
-  return (data ?? []) as MilestoneRow[];
+  return getRecords<MilestoneRow>('project_milestones', {
+    filters: { project_id: projectId },
+    order: 'stage_order',
+  });
 }
 
 export async function loadMilestonesForProjects(projectIds: string[]): Promise<MilestoneRow[]> {
   if (projectIds.length === 0) return [];
-  const { data, error } = await supabase
-    .from('project_milestones')
-    .select('*')
-    .in('project_id', projectIds)
-    .order('stage_order');
-  if (error) { console.error('loadMilestonesForProjects:', error); return []; }
-  return (data ?? []) as MilestoneRow[];
+  return getRecords<MilestoneRow>('project_milestones', {
+    filters: { project_id: projectIds },
+    order: 'stage_order',
+  });
 }
 
 export async function confirmMilestone(
@@ -120,13 +110,11 @@ export async function insertMilestones(rows: Omit<MilestoneRow, 'id' | 'created_
 /* ------------------------------------------------------------------ */
 
 export async function loadSiteReports(projectId: string): Promise<SiteReportRow[]> {
-  const { data, error } = await supabase
-    .from('site_reports')
-    .select('*')
-    .eq('project_id', projectId)
-    .order('report_date', { ascending: false });
-  if (error) { console.error('loadSiteReports:', error); return []; }
-  return (data ?? []) as SiteReportRow[];
+  return getRecords<SiteReportRow>('site_reports', {
+    filters: { project_id: projectId },
+    order: 'report_date',
+    ascending: false,
+  });
 }
 
 export async function insertSiteReport(row: Omit<SiteReportRow, 'id' | 'created_at'>): Promise<SiteReportRow> {
@@ -144,13 +132,11 @@ export async function insertSiteReport(row: Omit<SiteReportRow, 'id' | 'created_
 /* ------------------------------------------------------------------ */
 
 export async function loadIssues(projectId: string): Promise<IssueRow[]> {
-  const { data, error } = await supabase
-    .from('project_issues')
-    .select('*')
-    .eq('project_id', projectId)
-    .order('created_at', { ascending: false });
-  if (error) { console.error('loadIssues:', error); return []; }
-  return (data ?? []) as IssueRow[];
+  return getRecords<IssueRow>('project_issues', {
+    filters: { project_id: projectId },
+    order: 'created_at',
+    ascending: false,
+  });
 }
 
 export async function insertIssue(row: Omit<IssueRow, 'id' | 'created_at' | 'created_by'>): Promise<IssueRow> {
@@ -182,13 +168,11 @@ export async function updateIssueStatus(
 /* ------------------------------------------------------------------ */
 
 export async function loadMedia(projectId: string): Promise<MediaRow[]> {
-  const { data, error } = await supabase
-    .from('project_media')
-    .select('*')
-    .eq('project_id', projectId)
-    .order('created_at', { ascending: false });
-  if (error) { console.error('loadMedia:', error); return []; }
-  return (data ?? []) as MediaRow[];
+  return getRecords<MediaRow>('project_media', {
+    filters: { project_id: projectId },
+    order: 'created_at',
+    ascending: false,
+  });
 }
 
 export async function uploadMedia(

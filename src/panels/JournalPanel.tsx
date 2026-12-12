@@ -7,6 +7,7 @@ import {
   RULE,
   GREEN,
   GREEN_DEEP,
+  ALERT,
   FONT_BODY,
   FONT_MONO,
 } from "../theme/tokens";
@@ -21,6 +22,7 @@ import { inputStyle } from "../components/ui/styles";
 import { fmt, projectName } from "../utils/format";
 import { PrintPageWrapper, PageHeader, Footer, finStyles } from "../documents/FinancialShared";
 import JournalEntryForm from "./JournalEntryForm";
+import { getJournalSummary, type JournalSummaryRow } from "../supabaseClient";
 
 /* ---------- filter presets ---------- */
 
@@ -67,6 +69,37 @@ function inRange(dateStr, range, customStart, customEnd) {
   return true;
 }
 
+function dateRangeForFilter(
+  range: string,
+  customStart: string,
+  customEnd: string,
+): { startDate: string | null; endDate: string | null } {
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const localDate = (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+  if (range === "today") return { startDate: today, endDate: today };
+  if (range === "month") {
+    const startDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+    const endDate = localDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+    return { startDate, endDate };
+  }
+  if (range === "year") return { startDate: `${now.getFullYear()}-01-01`, endDate: `${now.getFullYear()}-12-31` };
+  if (range === "ytd") return { startDate: `${now.getFullYear()}-01-01`, endDate: today };
+  if (range === "30d") {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 30);
+    const hasTime = cutoff.getHours() || cutoff.getMinutes() || cutoff.getSeconds() || cutoff.getMilliseconds();
+    if (hasTime) cutoff.setDate(cutoff.getDate() + 1);
+    return { startDate: localDate(cutoff), endDate: null };
+  }
+  if (range === "custom") {
+    return { startDate: customStart || null, endDate: customEnd || null };
+  }
+  return { startDate: null, endDate: null };
+}
+
 function prettyGroupKey(key, groupBy) {
   if (groupBy === "day") return key;
   if (groupBy === "month") {
@@ -109,7 +142,10 @@ export default function JournalPanel({
   const [filter, setFilter] = useState("all");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
-  const [groupBy, setGroupBy] = useState("none");
+  const [groupBy, setGroupBy] = useState<"none" | "day" | "month" | "year">("none");
+  const [summaryRows, setSummaryRows] = useState<JournalSummaryRow[]>([]);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
 
   function exportPdf() {
     if (!setPrintContent) return;
@@ -158,16 +194,36 @@ export default function JournalPanel({
     [data.journal, filter, customStart, customEnd]
   );
 
+  useEffect(() => {
+    let active = true;
+    const { startDate, endDate } = dateRangeForFilter(filter, customStart, customEnd);
+    const grouping = groupBy === "none" ? null : groupBy;
+
+    setSummaryRows([]);
+    setSummaryLoading(true);
+    setSummaryError(null);
+    getJournalSummary(startDate, endDate, grouping)
+      .then((rows) => {
+        if (active) setSummaryRows(rows);
+      })
+      .catch((error) => {
+        if (!active) return;
+        console.error("Failed to load journal totals:", error);
+        setSummaryError(error instanceof Error ? error.message : "Failed to load journal totals.");
+      })
+      .finally(() => {
+        if (active) setSummaryLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [filter, customStart, customEnd, groupBy]);
+
   const summary = useMemo(() => {
-    const count = filtered.length;
-    const totalDebits = filtered.reduce(
-      (s, e) => s + e.lines.reduce((a, l) => a + (l.debit || 0), 0),
-      0
-    );
-    const totalCredits = filtered.reduce(
-      (s, e) => s + e.lines.reduce((a, l) => a + (l.credit || 0), 0),
-      0
-    );
+    const count = summaryRows.reduce((sum, row) => sum + row.entry_count, 0);
+    const totalDebits = summaryRows.reduce((sum, row) => sum + row.total_debit, 0);
+    const totalCredits = summaryRows.reduce((sum, row) => sum + row.total_credit, 0);
     const uniqueAccounts = new Set();
     filtered.forEach((e) =>
       e.lines.forEach((l) => l.account && uniqueAccounts.add(l.account))
@@ -188,28 +244,20 @@ export default function JournalPanel({
       first,
       last,
     };
-  }, [filtered]);
+  }, [filtered, summaryRows]);
 
   const groups = useMemo(() => {
     if (groupBy === "none") return null;
-    const map = new Map();
-    filtered.forEach((e) => {
-      let key;
-      if (groupBy === "day") key = e.date;
-      else if (groupBy === "month") key = e.date.slice(0, 7);
-      else if (groupBy === "year") key = e.date.slice(0, 4);
-      else return;
-
-      if (!map.has(key))
-        map.set(key, { key, entries: [], total: 0, debits: 0, credits: 0 });
-      const g = map.get(key);
-      g.entries.push(e);
-      g.debits += e.lines.reduce((a, l) => a + (l.debit || 0), 0);
-      g.credits += e.lines.reduce((a, l) => a + (l.credit || 0), 0);
-      g.total += e.lines.reduce((a, l) => a + (l.debit || 0), 0);
-    });
-    return Array.from(map.values()).sort((a, b) => b.key.localeCompare(a.key));
-  }, [filtered, groupBy]);
+    return summaryRows
+      .filter((row) => row.group_key !== null)
+      .map((row) => ({
+        key: row.group_key,
+        entryCount: row.entry_count,
+        debits: row.total_debit,
+        credits: row.total_credit,
+        total: row.total_debit,
+      }));
+  }, [summaryRows, groupBy]);
 
   const pillStyle = (active) => ({
     padding: "7px 12px",
@@ -242,6 +290,12 @@ export default function JournalPanel({
         Journal
       </SectionTitle>
 
+      {summaryError && (
+        <div role="alert" style={{ color: ALERT, marginBottom: 12 }}>
+          Unable to load database journal totals: {summaryError}
+        </div>
+      )}
+
       <div
         style={{
           display: "flex",
@@ -270,7 +324,7 @@ export default function JournalPanel({
               marginTop: 4,
             }}
           >
-            {summary.count}
+            {summaryLoading || summaryError ? "—" : summary.count}
           </div>
           <div style={{ fontSize: 11, color: MUTED, marginTop: 4 }}>
             {summary.first && summary.last
@@ -299,7 +353,7 @@ export default function JournalPanel({
               marginTop: 4,
             }}
           >
-            GHS {fmt(summary.totalDebits)}
+            {summaryLoading || summaryError ? "GHS —" : `GHS ${fmt(summary.totalDebits)}`}
           </div>
         </Card>
 
@@ -323,7 +377,7 @@ export default function JournalPanel({
               marginTop: 4,
             }}
           >
-            GHS {fmt(summary.totalCredits)}
+            {summaryLoading || summaryError ? "GHS —" : `GHS ${fmt(summary.totalCredits)}`}
           </div>
         </Card>
 
@@ -353,13 +407,15 @@ export default function JournalPanel({
             style={{
               fontSize: 11,
               color:
-                Math.abs(summary.totalDebits - summary.totalCredits) < 0.01
+                !summaryLoading && !summaryError && Math.abs(summary.totalDebits - summary.totalCredits) < 0.01
                   ? GREEN
                   : MUTED,
               marginTop: 4,
             }}
           >
-            {Math.abs(summary.totalDebits - summary.totalCredits) < 0.01
+            {summaryLoading || summaryError
+              ? "Totals unavailable"
+              : Math.abs(summary.totalDebits - summary.totalCredits) < 0.01
               ? "Balanced"
               : `Dr − Cr = GHS ${fmt(
                   Math.abs(summary.totalDebits - summary.totalCredits)
@@ -424,7 +480,12 @@ export default function JournalPanel({
             <span style={{ fontSize: 12, color: MUTED }}>Group by:</span>
             <select
               value={groupBy}
-              onChange={(e) => setGroupBy(e.target.value)}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (value === "none" || value === "day" || value === "month" || value === "year") {
+                  setGroupBy(value);
+                }
+              }}
               style={{
                 ...inputStyle,
                 fontSize: 12,
@@ -559,7 +620,7 @@ export default function JournalPanel({
                   {groups.map((g) => (
                     <tr key={g.key} className="row-hover">
                       <Td mono>{prettyGroupKey(g.key, groupBy)}</Td>
-                      <Td right mono>{g.entries.length}</Td>
+                      <Td right mono>{g.entryCount}</Td>
                       <Td right mono>GHS {fmt(g.debits)}</Td>
                       <Td right mono>GHS {fmt(g.credits)}</Td>
                       <Td right mono>GHS {fmt(g.total)}</Td>
@@ -585,7 +646,7 @@ export default function JournalPanel({
                         <strong>Total</strong>
                       </Td>
                       <Td right mono>
-                        {groups.reduce((s, g) => s + g.entries.length, 0)}
+                        {groups.reduce((s, g) => s + g.entryCount, 0)}
                       </Td>
                       <Td right mono>
                         GHS {fmt(groups.reduce((s, g) => s + g.debits, 0))}

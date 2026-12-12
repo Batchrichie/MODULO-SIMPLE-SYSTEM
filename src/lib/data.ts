@@ -1,4 +1,5 @@
 import { supabase } from '../supabaseClient';
+import { fetchAllPages } from './pagination';
 
 export function mergePendingRows<T extends { id: string }>(authoritativeRows: T[], localRows: T[]): T[] {
   const authoritativeIds = new Set(authoritativeRows.map((row) => row.id));
@@ -14,16 +15,22 @@ export function mergePendingRows<T extends { id: string }>(authoritativeRows: T[
 
 export async function getRecords<T>(
   table: string,
-  options: { select?: string; filters?: Record<string, string | string[]>; order?: string } = {},
+  options: {
+    select?: string;
+    filters?: Record<string, string | string[]>;
+    order?: string;
+    ascending?: boolean;
+  } = {},
 ): Promise<T[]> {
-  let query = supabase.from(table).select(options.select ?? '*');
-  for (const [column, value] of Object.entries(options.filters ?? {})) {
-    query = Array.isArray(value) ? query.in(column, value) : query.eq(column, value);
-  }
-  if (options.order) query = query.order(options.order);
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data ?? []) as T[];
+  return fetchAllPages<T>(table, (from, to) => {
+    let query = supabase.from(table).select(options.select ?? '*', { count: 'exact' });
+    for (const [column, value] of Object.entries(options.filters ?? {})) {
+      query = Array.isArray(value) ? query.in(column, value) : query.eq(column, value);
+    }
+    if (options.order) query = query.order(options.order, { ascending: options.ascending ?? true });
+    if (options.order !== 'id') query = query.order('id', { ascending: true });
+    return query.range(from, to);
+  });
 }
 
 export async function insertRecord<T>(table: string, row: Record<string, unknown>): Promise<T> {

@@ -63,6 +63,7 @@ export default function App() {
   const isMobile = useIsMobile();
   const [data, setData] = useState<AppData>(DEFAULT_DATA);
   const [loaded, setLoaded] = useState(false);
+  const [dataLoadError, setDataLoadError] = useState<string | null>(null);
   const [authSession, setAuthSession] = useState<Session | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -177,6 +178,7 @@ export default function App() {
   useEffect(() => {
     setLoaded(false);
     setLoadedSessionToken(null);
+    setDataLoadError(null);
     setProfile(null);
     setData(DEFAULT_DATA);
   }, [authSession?.access_token]);
@@ -250,44 +252,33 @@ export default function App() {
           }
         } else if (p) {
           // Non-admin posting user OR portal user
-          try {
-            const [remote, periods] = await Promise.all([
-              loadPortalState(),
-              shouldLoadPeriods ? getAccountingPeriods() : Promise.resolve([]),
-            ]);
-            if (!active) return;
-            if (remote) {
-              setData((prev) => ({ ...prev,
-                companyName: remote.companyName || "",
-                company: remote.company || COMPANY_TEMPLATE,
-                projects: remote.projects || [],
-                employees: remote.employees || [],
-                payrollRuns: remote.payrollRuns || [],
-                ssnitEmployeeRate: tax.rates.ssnitEmployeeRate,
-                ssnitEmployerRate: tax.rates.ssnitEmployerRate,
-                nhilGetfundRate: tax.rates.nhilGetfundRate,
-                vatRate: tax.rates.vatRate,
-                brackets: tax.brackets,
-                accountingPeriods: periods || prev.accountingPeriods || [],
-              }));
-            } else {
-              setData((prev) => ({ ...prev,
-                ssnitEmployeeRate: tax.rates.ssnitEmployeeRate,
-                ssnitEmployerRate: tax.rates.ssnitEmployerRate,
-                nhilGetfundRate: tax.rates.nhilGetfundRate,
-                vatRate: tax.rates.vatRate,
-                brackets: tax.brackets,
-                accountingPeriods: shouldLoadPeriods ? (periods || []) : (prev.accountingPeriods || []),
-              }));
-            }
-          } catch (err) {
-            console.error("Failed to load portal data:", err);
+          const [remote, periods] = await Promise.all([
+            loadPortalState(),
+            shouldLoadPeriods ? getAccountingPeriods() : Promise.resolve([]),
+          ]);
+          if (!active) return;
+          if (remote) {
+            setData((prev) => ({ ...prev,
+              companyName: remote.companyName || "",
+              company: remote.company || COMPANY_TEMPLATE,
+              projects: remote.projects || [],
+              employees: remote.employees || [],
+              payrollRuns: remote.payrollRuns || [],
+              ssnitEmployeeRate: tax.rates.ssnitEmployeeRate,
+              ssnitEmployerRate: tax.rates.ssnitEmployerRate,
+              nhilGetfundRate: tax.rates.nhilGetfundRate,
+              vatRate: tax.rates.vatRate,
+              brackets: tax.brackets,
+              accountingPeriods: periods || prev.accountingPeriods || [],
+            }));
+          } else {
             setData((prev) => ({ ...prev,
               ssnitEmployeeRate: tax.rates.ssnitEmployeeRate,
               ssnitEmployerRate: tax.rates.ssnitEmployerRate,
               nhilGetfundRate: tax.rates.nhilGetfundRate,
               vatRate: tax.rates.vatRate,
               brackets: tax.brackets,
+              accountingPeriods: shouldLoadPeriods ? (periods || []) : (prev.accountingPeriods || []),
             }));
           }
         }
@@ -297,6 +288,7 @@ export default function App() {
           ? `${err.name}: ${err.message}\n${err.stack ?? ''}`
           : `Non-Error thrown: ${JSON.stringify(err, null, 2)}`;
         console.error("Failed to load profile/data — " + msg);
+        setDataLoadError(err instanceof Error ? err.message : "Failed to load data.");
       }
       if (active) {
         setLoaded(true);
@@ -335,6 +327,7 @@ export default function App() {
         void loadLedgerState()
           .then((remote) => {
             if (!active || !remote) return;
+            setDataLoadError(null);
             setData((previous) => ({
               ...DEFAULT_DATA,
               ...previous,
@@ -353,7 +346,10 @@ export default function App() {
               accountingPeriods: previous.accountingPeriods,
             }));
           })
-          .catch((error) => console.error("Failed to refresh dashboard data:", error))
+          .catch((error) => {
+            console.error("Failed to refresh dashboard data:", error);
+            setDataLoadError(error instanceof Error ? error.message : "Failed to refresh ledger data.");
+          })
           .finally(() => {
             refreshInFlight = false;
             if (active && refreshPending) {
@@ -423,6 +419,13 @@ export default function App() {
   if (!authSession) return <Login />;
   if (!loaded || loadedSessionToken !== authSession.access_token) {
     return <div style={{ padding: 40, fontFamily: FONT_BODY, color: MUTED }}>Loading your ledger…</div>;
+  }
+  if (dataLoadError) {
+    return (
+      <div role="alert" style={{ padding: 40, fontFamily: FONT_BODY, color: ALERT }}>
+        Unable to load complete ledger data: {dataLoadError}
+      </div>
+    );
   }
   if (profile?.onboardingStatus === "invited") {
     navigate("/complete-onboarding");

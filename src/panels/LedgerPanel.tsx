@@ -37,14 +37,16 @@ import {
   savePayeBrackets, getTrialBalance, getBalanceSheet, getProfitAndLoss,
   getSession, onAuthStateChange, signOut, runPayrollAndFetch
 } from "../supabaseClient";
+import type { TrialBalanceRow } from "../supabaseClient";
 import type { AppData, MutateFn, PanelProps, InvoicingPanelProps, PayrollPanelProps,
              NewInvoiceFormProps, RecordPaymentFormProps, InvoiceDocumentProps,
              ReceiptDocumentProps, PayslipProps, ProjectStats } from "../types";
 
 export default function LedgerPanel({ data }) {
   const navigate = useNavigate();
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState<TrialBalanceRow[]>([]);
   const [loadingTb, setLoadingTb] = useState(true);
+  const [trialBalanceError, setTrialBalanceError] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchTrialBalance() {
@@ -54,7 +56,7 @@ export default function LedgerPanel({ data }) {
         setRows(tb || []);
       } catch (err) {
         console.error("Error loading trial balance:", err);
-        setRows([]);
+        setTrialBalanceError(err instanceof Error ? err.message : "Failed to load trial balance.");
       } finally {
         setLoadingTb(false);
       }
@@ -68,6 +70,14 @@ export default function LedgerPanel({ data }) {
       <div>
         <SectionTitle sub="Live totals from every posted journal entry.">Trial Balance</SectionTitle>
         <Card><p>Loading trial balance...</p></Card>
+      </div>
+    );
+  }
+  if (trialBalanceError) {
+    return (
+      <div>
+        <SectionTitle sub="Live totals from every posted journal entry.">Trial Balance</SectionTitle>
+        <Card><p role="alert" style={{ color: ALERT, margin: 0 }}>Unable to load complete trial balance: {trialBalanceError}</p></Card>
       </div>
     );
   }
