@@ -59,7 +59,7 @@ The RPC migration has introduced an **architectural flaw**: the frontend relies 
 ### Problems
 
 | Aspect | Current State | Issue | Risk Level |
-|--------|--------------|-------|-----------|
+|--------|--------------|-----------|------------|
 | **Data Reload** | ❌ Only at startup | No refresh after RPC | CRITICAL |
 | **Optimistic Update** | ✅ Yes, implemented | Updates local state before confirmation | HIGH |
 | **Verification** | ❌ Missing | RPC return value ignored | CRITICAL |
@@ -290,7 +290,7 @@ const { data: newEntryId, error } = await supabase.rpc('post_journal_entry', {
 ### Transformation Analysis
 
 | Input (Frontend) | Output (RPC Param) | Transformation |
-|------------------|-------------------|---|
+|------------------|-------------------|------------------|
 | `{ account: "1130", debit: 1000, credit: 0 }` | `{ account: "1130", debit: 1000, credit: 0 }` | ✅ Identity mapping (just trim + coerce) |
 | `{ account: "  2000  ", debit: 0, credit: 500 }` | `{ account: "2000", debit: 0, credit: 500 }` | ✅ Whitespace normalization |
 | `{ account: "1000", debit: 0, credit: null }` | `{ account: "1000", debit: 0, credit: 0 }` | ✅ Null → 0 coercion |
@@ -599,4 +599,3 @@ try {
 - `src/panels/LedgerPanel.tsx` — Trial balance display only
 - `src/panels/JournalPanel.tsx` — Journal display only
 - `src/documents/*.tsx` — Financial report documents display only
-

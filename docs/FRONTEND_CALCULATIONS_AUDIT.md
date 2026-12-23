@@ -305,7 +305,7 @@
   For each month in last 6:
     revenue += sum(debit where account.type === "Revenue")
     expense += sum(debit where account.type === "Expense")
-  Create bar chart data: [month, revenue, expense]
+  Create bar chart data: onth, revenue, expense]
   ```
 - **DB Fields Used:** `data.journal[].lines[].account/debit/date`, `data.accounts[].type`
 - **Output Type:** **DISPLAY ONLY** (bar chart)

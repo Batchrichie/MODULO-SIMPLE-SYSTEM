@@ -17,7 +17,7 @@ import path from "path";
 import { readFileSync } from "fs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const env = readFileSync(path.join(__dirname, ".env"), "utf8")
+const env = readFileSync(path.join(__dirname, "..", ".env"), "utf8")
   .split("\n")
   .filter((line) => line && !line.startsWith("#"))
   .reduce((acc, line) => {
