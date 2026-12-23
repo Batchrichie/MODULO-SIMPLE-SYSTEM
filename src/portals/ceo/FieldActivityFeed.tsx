@@ -26,9 +26,9 @@ import SectionTitle from '../../components/ui/SectionTitle';
 import Card from '../../components/ui/Card';
 import {
   loadMilestonesForProjects,
-  loadSiteReports,
-  loadIssues,
-  loadMedia,
+  loadSiteReportsForProjects,
+  loadIssuesForProjects,
+  loadMediaForProjects,
   type MilestoneRow,
   type SiteReportRow,
   type IssueRow,
@@ -336,19 +336,15 @@ export default function FieldActivityFeed() {
         return;
       }
 
-      // 2. Load all data in parallel
+      // 2. Load every feed source in four batched queries — one per table —
+      //    regardless of how many projects exist (was 3×N+1 queries).
       const projectMap = new Map(projList.map((p) => [p.id, p.name]));
 
-      const [milestones, ...perProjectData] = await Promise.all([
+      const [milestones, reports, issues, media] = await Promise.all([
         loadMilestonesForProjects(projectIds),
-        ...projectIds.map(async (pid) => {
-          const [reports, issues, media] = await Promise.all([
-            loadSiteReports(pid),
-            loadIssues(pid),
-            loadMedia(pid),
-          ]);
-          return { pid, reports, issues, media };
-        }),
+        loadSiteReportsForProjects(projectIds),
+        loadIssuesForProjects(projectIds),
+        loadMediaForProjects(projectIds),
       ]);
 
       // 3. Build feed items
@@ -368,52 +364,53 @@ export default function FieldActivityFeed() {
         }
       }
 
-      // Per-project data
-      for (const { pid, reports, issues, media } of perProjectData) {
-        const pName = projectMap.get(pid) ?? pid;
+      // Site reports
+      for (const r of reports) {
+        const pName = projectMap.get(r.project_id) ?? r.project_id;
+        items.push({
+          kind: 'site_report',
+          project: pName,
+          reportDate: r.report_date,
+          workers: r.workers_present,
+          weather: r.weather,
+          notes: r.notes,
+          _ts: r.created_at,
+        });
+      }
 
-        for (const r of reports) {
+      // Issues
+      for (const i of issues) {
+        const pName = projectMap.get(i.project_id) ?? i.project_id;
+        if (i.status === 'resolved' && i.resolved_at) {
           items.push({
-            kind: 'site_report',
+            kind: 'issue_resolved',
             project: pName,
-            reportDate: r.report_date,
-            workers: r.workers_present,
-            weather: r.weather,
-            notes: r.notes,
-            _ts: r.created_at,
+            title: i.title,
+            priority: i.priority,
+            resolvedAt: i.resolved_at,
+            _ts: i.resolved_at,
+          });
+        } else {
+          items.push({
+            kind: 'issue_logged',
+            project: pName,
+            title: i.title,
+            priority: i.priority,
+            status: i.status,
+            _ts: i.created_at,
           });
         }
+      }
 
-        for (const i of issues) {
-          if (i.status === 'resolved' && i.resolved_at) {
-            items.push({
-              kind: 'issue_resolved',
-              project: pName,
-              title: i.title,
-              priority: i.priority,
-              resolvedAt: i.resolved_at,
-              _ts: i.resolved_at,
-            });
-          } else {
-            items.push({
-              kind: 'issue_logged',
-              project: pName,
-              title: i.title,
-              priority: i.priority,
-              status: i.status,
-              _ts: i.created_at,
-            });
-          }
-        }
-
-        for (const m of media) {
-          items.push({
-            kind: 'media_uploaded',
-            project: pName,
-            fileName: m.file_name,
-            _ts: m.created_at,
-          });
-        }
+      // Media uploads
+      for (const m of media) {
+        const pName = projectMap.get(m.project_id) ?? m.project_id;
+        items.push({
+          kind: 'media_uploaded',
+          project: pName,
+          fileName: m.file_name,
+          _ts: m.created_at,
+        });
       }
 
       // 4. Sort chronologically desc
