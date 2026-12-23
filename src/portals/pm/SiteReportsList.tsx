@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { FileText, Loader2, CloudSun, Users } from 'lucide-react';
-import { INK, MUTED, GREEN, FONT_BODY, FONT_DISPLAY } from '../../theme/tokens';
+import { INK, MUTED, GREEN, ALERT, FONT_BODY, FONT_DISPLAY } from '../../theme/tokens';
 import Card from '../../components/ui/Card';
+import Button from '../../components/ui/Button';
 import { loadSiteReports, type SiteReportRow } from '../../supabase/fieldOps';
 
 interface Props {
@@ -11,15 +12,22 @@ interface Props {
 export default function SiteReportsList({ projectId }: Props) {
   const [reports, setReports] = useState<SiteReportRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
+  async function load() {
+    setLoading(true);
+    setLoadError('');
+    try {
       const data = await loadSiteReports(projectId);
       setReports(data);
+    } catch (err: any) {
+      setLoadError(err?.message || 'Failed to load site reports.');
+    } finally {
       setLoading(false);
-    })();
-  }, [projectId]);
+    }
+  }
+
+  useEffect(() => { load(); }, [projectId]);
 
   if (loading) {
     return (
@@ -27,6 +35,16 @@ export default function SiteReportsList({ projectId }: Props) {
         <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} />
         Loading reports…
       </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <Card style={{ padding: 30, textAlign: 'center' }}>
+        <FileText size={24} style={{ color: ALERT, marginBottom: 8 }} />
+        <div style={{ fontSize: 13, color: ALERT, marginBottom: 12 }}>{loadError}</div>
+        <Button onClick={load} size="sm">Retry</Button>
+      </Card>
     );
   }
 

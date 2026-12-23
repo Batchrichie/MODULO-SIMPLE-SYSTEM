@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { AlertTriangle, Plus, CheckCircle2, Clock, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Plus, CheckCircle2, Clock, Loader2 } from 'lucide-react';
 import { INK, MUTED, ALERT, GREEN, GOLD, FONT_BODY, FONT_DISPLAY, RULE } from '../../theme/tokens';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import { inputStyle, labelStyle } from '../../components/ui/styles';
 import { loadIssues, insertIssue, updateIssueStatus, type IssueRow } from '../../supabase/fieldOps';
+import { canWrite, ISSUES_WRITE } from '../../lib/permissions';
 
 /* ------------------------------------------------------------------ */
 /*  Props                                                              */
@@ -13,6 +14,7 @@ import { loadIssues, insertIssue, updateIssueStatus, type IssueRow } from '../..
 
 interface Props {
   projectId: string;
+  permissions: string[];
   onRefresh: () => Promise<void>;
 }
 
@@ -40,12 +42,14 @@ const STATUS_ICONS: Record<string, typeof AlertTriangle> = {
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
 
-export default function IssuesPanel({ projectId, onRefresh }: Props) {
+export default function IssuesPanel({ projectId, permissions, onRefresh }: Props) {
   const [issues, setIssues] = useState<IssueRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [filter, setFilter] = useState<'all' | IssueRow['status']>('all');
 
   // New issue form
@@ -55,11 +59,19 @@ export default function IssuesPanel({ projectId, onRefresh }: Props) {
     priority: 'medium' as IssueRow['priority'],
   });
 
+  const canLogIssues = canWrite(permissions, ISSUES_WRITE);
+
   const load = useCallback(async () => {
     setLoading(true);
-    const data = await loadIssues(projectId);
-    setIssues(data);
-    setLoading(false);
+    setLoadError('');
+    try {
+      const data = await loadIssues(projectId);
+      setIssues(data);
+    } catch (err: any) {
+      setLoadError(err?.message || 'Failed to load issues.');
+    } finally {
+      setLoading(false);
+    }
   }, [projectId]);
 
   useEffect(() => { load(); }, [load]);
@@ -96,12 +108,14 @@ export default function IssuesPanel({ projectId, onRefresh }: Props) {
   }
 
   async function handleStatusChange(issueId: string, newStatus: IssueRow['status']) {
+    setActionError('');
     try {
       await updateIssueStatus(issueId, newStatus);
       await load();
       await onRefresh();
     } catch (err: any) {
       console.error('Failed to update issue:', err);
+      setActionError(err?.message || 'Failed to update issue status.');
     }
   }
 
@@ -117,6 +131,16 @@ export default function IssuesPanel({ projectId, onRefresh }: Props) {
     );
   }
 
+  if (loadError) {
+    return (
+      <Card style={{ padding: 30, textAlign: 'center' }}>
+        <AlertTriangle size={24} style={{ color: ALERT, marginBottom: 8 }} />
+        <div style={{ fontSize: 13, color: ALERT, marginBottom: 12 }}>{loadError}</div>
+        <Button onClick={load} size="sm">Retry</Button>
+      </Card>
+    );
+  }
+
   return (
     <div>
       {/* Header */}
@@ -127,10 +151,19 @@ export default function IssuesPanel({ projectId, onRefresh }: Props) {
             {openCount} open
           </span>
         </div>
-        <Button onClick={() => { resetForm(); setShowModal(true); }} icon={Plus} size="sm">
-          Log Issue
-        </Button>
+        {canLogIssues && (
+          <Button onClick={() => { resetForm(); setShowModal(true); }} icon={Plus} size="sm">
+            Log Issue
+          </Button>
+        )}
       </div>
+
+      {/* Status-change feedback (RLS denials, network failures) */}
+      {actionError && (
+        <div style={{ background: 'var(--alert-bg)', color: ALERT, padding: 10, borderRadius: 8, fontSize: 13, marginBottom: 12 }}>
+          {actionError}
+        </div>
+      )}
 
       {/* Filter bar */}
       <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
@@ -195,8 +228,8 @@ export default function IssuesPanel({ projectId, onRefresh }: Props) {
                   </div>
                 </div>
 
-                {/* Status dropdown */}
-                {issue.status !== 'resolved' && (
+                {/* Status dropdown — requires issues:write */}
+                {canLogIssues && issue.status !== 'resolved' && (
                   <select
                     value={issue.status}
                     onChange={(e) => handleStatusChange(issue.id, e.target.value as IssueRow['status'])}
@@ -211,7 +244,7 @@ export default function IssuesPanel({ projectId, onRefresh }: Props) {
                     <option value="resolved">Resolve</option>
                   </select>
                 )}
-                {issue.status === 'resolved' && (
+                {canLogIssues && issue.status === 'resolved' && (
                   <select
                     value="resolved"
                     onChange={(e) => { if (e.target.value === 'open') handleStatusChange(issue.id, 'open'); }}
@@ -244,7 +277,6 @@ export default function IssuesPanel({ projectId, onRefresh }: Props) {
                 style={inputStyle}
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
-
               />
             </div>
             <div>
@@ -265,7 +297,6 @@ export default function IssuesPanel({ projectId, onRefresh }: Props) {
                 style={{ ...inputStyle, minHeight: 80, resize: 'vertical' }}
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
-
               />
             </div>
             {error && (

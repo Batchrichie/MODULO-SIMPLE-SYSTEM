@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, Circle, Loader2, RotateCcw } from 'lucide-react';
-import { INK, PAPER, PAPER_RAISED, RULE, GREEN, GREEN_DEEP, GOLD, ALERT, MUTED,
+import { CheckCircle2, Circle, Loader2 } from 'lucide-react';
+import { INK, RULE, GREEN, ALERT, MUTED,
          FONT_DISPLAY, FONT_BODY } from '../../theme/tokens';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import { inputStyle, labelStyle } from '../../components/ui/styles';
 import { loadMilestones, confirmMilestone, type MilestoneRow } from '../../supabase/fieldOps';
-import { confirmAsync } from '../../components/ui/Notifications';
+import { canWrite, PROGRESS_WRITE } from '../../lib/permissions';
 
 /* ------------------------------------------------------------------ */
 /*  Props                                                              */
@@ -16,6 +16,7 @@ import { confirmAsync } from '../../components/ui/Notifications';
 interface Props {
   projectId: string;
   projectName: string;
+  permissions: string[];
   onRefresh: () => Promise<void>;
 }
 
@@ -23,20 +24,29 @@ interface Props {
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
 
-export default function StageConfirmationPanel({ projectId, projectName, onRefresh }: Props) {
+export default function StageConfirmationPanel({ projectId, projectName, permissions, onRefresh }: Props) {
   const [milestones, setMilestones] = useState<MilestoneRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [selectedMilestone, setSelectedMilestone] = useState<MilestoneRow | null>(null);
   const [confirmNotes, setConfirmNotes] = useState('');
   const [error, setError] = useState('');
 
+  const canConfirm = canWrite(permissions, PROGRESS_WRITE);
+
   async function load() {
     setLoading(true);
-    const ms = await loadMilestones(projectId);
-    setMilestones(ms);
-    setLoading(false);
+    setLoadError('');
+    try {
+      const ms = await loadMilestones(projectId);
+      setMilestones(ms);
+    } catch (err: any) {
+      setLoadError(err?.message || 'Failed to load milestones.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => { load(); }, [projectId]);
@@ -53,8 +63,7 @@ export default function StageConfirmationPanel({ projectId, projectName, onRefre
     setConfirmingId(selectedMilestone.id);
     setError('');
     try {
-      const ok = await confirmAsync('Confirm stage completion?');
-      if (!ok) { setConfirmingId(null); return; }
+      // The modal itself is the confirmation step — no second dialog needed.
       await confirmMilestone(selectedMilestone.id, confirmNotes);
       setShowModal(false);
       setSelectedMilestone(null);
@@ -75,6 +84,15 @@ export default function StageConfirmationPanel({ projectId, projectName, onRefre
         <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} />
         Loading milestones…
       </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <Card style={{ padding: 30, textAlign: 'center' }}>
+        <div style={{ fontSize: 13, color: ALERT, marginBottom: 12 }}>{loadError}</div>
+        <Button onClick={load} size="sm">Retry</Button>
+      </Card>
     );
   }
 
@@ -101,6 +119,12 @@ export default function StageConfirmationPanel({ projectId, projectName, onRefre
             No milestones defined.
           </div>
         </Card>
+      )}
+
+      {!canConfirm && milestones.some((m) => m.status === 'pending') && (
+        <div style={{ fontSize: 12, color: MUTED, marginTop: 10 }}>
+          Stage confirmation requires the progress:write permission. Contact your administrator if you believe this is a mistake.
+        </div>
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -138,8 +162,8 @@ export default function StageConfirmationPanel({ projectId, projectName, onRefre
                 )}
               </div>
 
-              {/* Action */}
-              {m.status === 'pending' && (
+              {/* Action — requires progress:write */}
+              {m.status === 'pending' && canConfirm && (
                 <Button
                   onClick={() => openConfirmModal(m)}
                   icon={CheckCircle2}
@@ -167,7 +191,6 @@ export default function StageConfirmationPanel({ projectId, projectName, onRefre
                 style={{ ...inputStyle, minHeight: 100, resize: 'vertical' }}
                 value={confirmNotes}
                 onChange={(e) => setConfirmNotes(e.target.value)}
-
               />
             </div>
             {error && (
