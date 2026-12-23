@@ -117,6 +117,16 @@ export async function loadSiteReports(projectId: string): Promise<SiteReportRow[
   });
 }
 
+/** Batched variant for feeds/dashboards spanning many projects (1 query, not N). */
+export async function loadSiteReportsForProjects(projectIds: string[]): Promise<SiteReportRow[]> {
+  if (projectIds.length === 0) return [];
+  return getRecords<SiteReportRow>('site_reports', {
+    filters: { project_id: projectIds },
+    order: 'report_date',
+    ascending: false,
+  });
+}
+
 export async function insertSiteReport(row: Omit<SiteReportRow, 'id' | 'created_at'>): Promise<SiteReportRow> {
   const { data, error } = await supabase
     .from('site_reports')
@@ -134,6 +144,16 @@ export async function insertSiteReport(row: Omit<SiteReportRow, 'id' | 'created_
 export async function loadIssues(projectId: string): Promise<IssueRow[]> {
   return getRecords<IssueRow>('project_issues', {
     filters: { project_id: projectId },
+    order: 'created_at',
+    ascending: false,
+  });
+}
+
+/** Batched variant for feeds/dashboards spanning many projects (1 query, not N). */
+export async function loadIssuesForProjects(projectIds: string[]): Promise<IssueRow[]> {
+  if (projectIds.length === 0) return [];
+  return getRecords<IssueRow>('project_issues', {
+    filters: { project_id: projectIds },
     order: 'created_at',
     ascending: false,
   });
@@ -175,6 +195,16 @@ export async function loadMedia(projectId: string): Promise<MediaRow[]> {
   });
 }
 
+/** Batched variant for feeds/dashboards spanning many projects (1 query, not N). */
+export async function loadMediaForProjects(projectIds: string[]): Promise<MediaRow[]> {
+  if (projectIds.length === 0) return [];
+  return getRecords<MediaRow>('project_media', {
+    filters: { project_id: projectIds },
+    order: 'created_at',
+    ascending: false,
+  });
+}
+
 export async function uploadMedia(
   projectId: string,
   file: File
@@ -204,9 +234,35 @@ export async function uploadMedia(
   return data as MediaRow;
 }
 
-export function getPublicMediaUrl(storagePath: string): string {
-  const { data } = supabase.storage
+/**
+ * Removes a media file from the private project-media bucket and deletes its
+ * metadata row. Storage removal happens first so a failed row delete never
+ * leaves an orphaned file without a row pointing at it.
+ */
+export async function deleteMedia(row: MediaRow): Promise<void> {
+  const { error: rmErr } = await supabase.storage
     .from('project-media')
-    .getPublicUrl(storagePath);
-  return data.publicUrl;
+    .remove([row.storage_path]);
+  if (rmErr) throw rmErr;
+  const { error } = await supabase
+    .from('project_media')
+    .delete()
+    .eq('id', row.id);
+  if (error) throw error;
+}
+
+/**
+ * Signed URL for the private project-media bucket. Every access — view or
+ * download — needs a short-lived signed URL; set download: true to get a
+ * URL that downloads the file rather than rendering it.
+ */
+export async function createMediaSignedUrl(
+  storagePath: string,
+  opts: { download?: boolean } = {}
+): Promise<string> {
+  const { data, error } = await supabase.storage
+    .from('project-media')
+    .createSignedUrl(storagePath, 3600, { download: opts.download ?? false });
+  if (error) throw error;
+  return data.signedUrl;
 }
