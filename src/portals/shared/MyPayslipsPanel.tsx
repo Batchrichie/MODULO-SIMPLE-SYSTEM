@@ -1,16 +1,12 @@
 import React, { useMemo, useState } from "react";
 import {
-  Banknote, Download, ChevronDown, ChevronUp, FileText, Calendar,
-  CheckCircle2, AlertCircle,
+  Banknote, ChevronDown, ChevronUp, FileText, Calendar,
+  AlertCircle,
 } from "lucide-react";
-import { INK, PAPER, PAPER_RAISED, RULE, GREEN, GREEN_DEEP, GOLD, ALERT, MUTED,
+import { INK, PAPER_RAISED, RULE, GREEN, GOLD, ALERT, MUTED,
          FONT_DISPLAY, FONT_BODY, FONT_MONO } from "../../theme/tokens";
 import Card from "../../components/ui/Card";
 import SectionTitle from "../../components/ui/SectionTitle";
-import TableScroll from "../../components/ui/TableScroll";
-import Th from "../../components/ui/Th";
-import Td from "../../components/ui/Td";
-import Button from "../../components/ui/Button";
 import { fmt } from "../../utils/format";
 import type { AppData, UserProfile, PayrollRun, PayrollLine } from "../../types";
 
@@ -173,6 +169,9 @@ export default function MyPayslipsPanel({ data, profile }: MyPayslipsPanelProps)
           {payslips.map((p) => {
             const isExpanded = expandedId === p.runId;
             const isPosted = !!p.postedAt;
+            const postedLabel = p.postedAt
+              ? new Date(p.postedAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+              : null;
 
             return (
               <Card key={p.runId} style={{ padding: 0, overflow: "hidden" }}>
@@ -193,7 +192,7 @@ export default function MyPayslipsPanel({ data, profile }: MyPayslipsPanelProps)
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 14 }}>{p.period}</div>
                       <div style={{ fontSize: 11, color: MUTED, marginTop: 2 }}>
-                        {isPosted ? `Posted ${p.postedAt}` : "Not yet posted"}
+                        {postedLabel ? `Posted ${postedLabel}` : "Not yet posted"}
                         {p.entryNumber && ` · ${p.entryNumber}`}
                       </div>
                     </div>
