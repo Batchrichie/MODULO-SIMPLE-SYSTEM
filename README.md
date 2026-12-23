@@ -1,7 +1,5 @@
 # MODULO
 
-[![CI](https://github.com/Batchrichie/MODULO-SIMPLE-SYSTEM/actions/workflows/ci.yml/badge.svg)](https://github.com/Batchrichie/MODULO-SIMPLE-SYSTEM/actions/workflows/ci.yml)
-
 A single-company accounting and operations system: double-entry ledger, invoicing, bills and payments, bank reconciliation, payroll (SSNIT tiers, PAYE, employee loan deductions), project accounting and an employee portal — built with React, TypeScript, Vite and Supabase.
 
 ## How it is built
@@ -43,9 +41,18 @@ Vitest covers the pure business logic today:
 - invoice totals — NHIL/GETFUND + VAT math, discounts, currency conversion (`src/utils/invoiceUtils.test.ts`)
 - journal, invoice, account, employee, project and payment validation (`src/validation.test.ts`)
 - paged-loading guardrails: exact-count verification, drift detection (`src/lib/pagination.test.ts`)
+- pending-row merge logic for optimistic updates (`src/lib/data.test.ts`)
 - permission and navigation logic for admin, CEO and portal roles (`src/lib/permissions.test.ts`)
 
-CI (`.github/workflows/ci.yml`) runs `npm ci`, the test suite and the production build on every push and pull request. A full `tsc --noEmit` gate is intentionally not enabled yet: the codebase has a backlog of pre-existing type errors that needs its own cleanup first.
+The CI workflow (install → tests → production build) ships as [`docs/ci-workflow.yml`](docs/ci-workflow.yml). GitHub only executes workflow files stored under `.github/workflows/`, so enable it once with:
+
+```bash
+mkdir -p .github/workflows && cp docs/ci-workflow.yml .github/workflows/ci.yml
+```
+
+Afterwards CI runs on every push and pull request, and you can re-add a badge with `![CI](https://github.com/Batchrichie/MODULO-SIMPLE-SYSTEM/actions/workflows/ci.yml/badge.svg)` at the top of this file.
+
+A full `tsc --noEmit` gate is intentionally not enabled yet: the codebase has a backlog of pre-existing type errors that needs its own cleanup first.
 
 ## Project layout
 
