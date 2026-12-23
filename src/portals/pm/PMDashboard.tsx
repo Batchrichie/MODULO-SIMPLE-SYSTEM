@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Briefcase, CheckCircle2, Circle, AlertTriangle,
-  FileText, Camera, ListChecks, ChevronRight, Loader2,
+  FileText, ListChecks, Loader2,
 } from 'lucide-react';
-import { INK, PAPER, PAPER_RAISED, RULE, GREEN, GREEN_DEEP, GOLD, ALERT, MUTED,
-         FONT_DISPLAY, FONT_BODY, FONT_MONO } from '../../theme/tokens';
+import { INK, RULE, GREEN, GOLD, ALERT, MUTED,
+         FONT_DISPLAY, FONT_BODY } from '../../theme/tokens';
 import Card from '../../components/ui/Card';
 import SectionTitle from '../../components/ui/SectionTitle';
-import Button from '../../components/ui/Button';
 import { inputStyle, labelStyle } from '../../components/ui/styles';
 import { loadMyAssignments, loadMilestonesForProjects, loadIssues, type AssignmentRow, type MilestoneRow, type IssueRow } from '../../supabase/fieldOps';
+import { loadMyProfile } from '../../supabase/profile';
 import { supabase } from '../../supabaseClient';
 import StageConfirmationPanel from './StageConfirmationPanel';
 import SiteReportForm from './SiteReportForm';
@@ -33,12 +33,6 @@ type SubTab = (typeof SUB_TABS)[number]['key'];
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-function formatDate(iso: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-}
-
 function daysAgo(iso: string): number {
   const now = Date.now();
   const then = new Date(iso).getTime();
@@ -56,35 +50,44 @@ export default function PMDashboard() {
   const [milestones, setMilestones] = useState<MilestoneRow[]>([]);
   const [allIssues, setAllIssues] = useState<IssueRow[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [permissions, setPermissions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Load assignments + projects + milestones on mount
   const refresh = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const [assigns, { data: { user } }] = await Promise.all([
+      const [assigns, { data: { user } }, profile] = await Promise.all([
         loadMyAssignments(),
         supabase.auth.getUser(),
+        loadMyProfile(),
       ]);
       setAssignments(assigns);
+      setPermissions(profile?.permissions ?? []);
 
-      // Get employee id for this user
-      if (!user) return;
-      const { data: emp } = await supabase
-        .from('employees')
-        .select('id')
-        .eq('auth_user_id', user.id)
-        .maybeSingle();
-      if (!emp) return;
+      if (!user) {
+        throw new Error('Your session has expired. Please sign in again.');
+      }
+      if (!profile) {
+        throw new Error('No employee record is linked to your account. Contact your administrator.');
+      }
+
+      const projectIds = assigns.map((a) => a.project_id);
+      if (projectIds.length === 0) {
+        setProjects([]);
+        setMilestones([]);
+        setAllIssues([]);
+        return;
+      }
 
       // Load projects (any authenticated can read projects)
-      const projectIds = assigns.map((a) => a.project_id);
-      if (projectIds.length === 0) { setLoading(false); return; }
-
-      const { data: projData } = await supabase
+      const { data: projData, error: projErr } = await supabase
         .from('projects')
         .select('id, name, status')
         .in('id', projectIds);
+      if (projErr) throw projErr;
       const projList = (projData ?? []) as { id: string; name: string; status: string | null }[];
       setProjects(projList);
       if (!selectedProjectId && projList.length > 0) {
@@ -96,13 +99,14 @@ export default function PMDashboard() {
       setMilestones(ms);
 
       // Load issues for all assigned projects
-      const issuePromises = projectIds.map((pid) => loadIssues(pid));
-      const issueResults = await Promise.all(issuePromises);
+      const issueResults = await Promise.all(projectIds.map((pid) => loadIssues(pid)));
       setAllIssues(issueResults.flat());
     } catch (err) {
       console.error('PMDashboard load error:', err);
+      setLoadError(err instanceof Error ? err.message : 'Failed to load your projects.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, [selectedProjectId]);
 
   useEffect(() => { refresh(); }, []);
@@ -141,7 +145,23 @@ export default function PMDashboard() {
         My Projects
       </SectionTitle>
 
-      {projects.length === 0 && (
+      {loadError && (
+        <Card style={{ marginBottom: 16, padding: 30, textAlign: 'center' }}>
+          <div style={{ fontSize: 14, color: ALERT, marginBottom: 12 }}>{loadError}</div>
+          <button
+            onClick={refresh}
+            style={{
+              border: 'none', cursor: 'pointer', fontFamily: FONT_BODY,
+              fontSize: 13, fontWeight: 600, color: '#FFFFFF', background: GREEN,
+              padding: '8px 20px', borderRadius: 8,
+            }}
+          >
+            Retry
+          </button>
+        </Card>
+      )}
+
+      {!loadError && projects.length === 0 && (
         <Card style={{ padding: 40, textAlign: 'center' }}>
           <div style={{ fontSize: 14, color: MUTED }}>
             No projects assigned to you yet. Contact your administrator.
@@ -149,7 +169,7 @@ export default function PMDashboard() {
         </Card>
       )}
 
-      {projects.length > 0 && (
+      {!loadError && projects.length > 0 && (
         <>
           {/* Project selector */}
           <div style={{ marginBottom: 16 }}>
@@ -215,13 +235,14 @@ export default function PMDashboard() {
             <StageConfirmationPanel
               projectId={selectedProjectId}
               projectName={projectName}
+              permissions={permissions}
               onRefresh={refresh}
             />
           )}
 
           {subTab === 'reports' && selectedProjectId && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-              <SiteReportForm projectId={selectedProjectId} onSubmitted={refresh} />
+              <SiteReportForm projectId={selectedProjectId} permissions={permissions} onSubmitted={refresh} />
               <SiteReportsList projectId={selectedProjectId} />
             </div>
           )}
@@ -229,6 +250,7 @@ export default function PMDashboard() {
           {subTab === 'issues' && selectedProjectId && (
             <IssuesPanel
               projectId={selectedProjectId}
+              permissions={permissions}
               onRefresh={refresh}
             />
           )}
@@ -337,7 +359,7 @@ function OverviewTab({
                 {p.openIssueCount > 0 && (
                   <span style={{ fontSize: 11, color: ALERT, fontWeight: 600 }}>{p.openIssueCount} issue{p.openIssueCount > 1 ? 's' : ''}</span>
                 )}
-                <span style={{ fontSize: 12, fontFamily: FONT_MONO, color: MUTED }}>{p.confirmed}/{p.total}</span>
+                <span style={{ fontSize: 12, fontFamily: 'ui-monospace, monospace', color: MUTED }}>{p.confirmed}/{p.total}</span>
               </div>
             </div>
             <div style={{ height: 6, background: RULE, borderRadius: 3 }}>
