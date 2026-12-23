@@ -12,6 +12,7 @@ export default function MyLoansPanel({ profile }: { profile: UserProfile }) {
   const [loans, setLoans] = useState<Loan[]>([]);
   const [repayments, setRepayments] = useState<LoanRepayment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [amount, setAmount] = useState('');
@@ -23,12 +24,13 @@ export default function MyLoansPanel({ profile }: { profile: UserProfile }) {
 
   async function refresh() {
     setLoading(true);
+    setLoadError('');
     try {
       const rows = await loadMyLoans(profile.employeeId);
       setLoans(rows);
       setRepayments(await loadMyLoanRepayments(rows.map((loan) => loan.id)));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load loans.');
+      setLoadError(err instanceof Error ? err.message : 'Unable to load loans.');
     } finally {
       setLoading(false);
     }
@@ -73,6 +75,7 @@ export default function MyLoansPanel({ profile }: { profile: UserProfile }) {
 
   return <div>
     <SectionTitle sub="View your loan requests and repayments." action={<Button icon={Plus} onClick={() => setShowForm((value) => !value)}>Request loan</Button>}>My Loans</SectionTitle>
+    {!loading && loadError && <Card style={{ marginBottom: 18, borderColor: ALERT }}><div style={{ color: ALERT, fontSize: 13 }}>{loadError}</div><Button variant="ghost" onClick={refresh} style={{ marginTop: 8 }}>Try again</Button></Card>}
     {showForm && <Card style={{ marginBottom: 18 }}>
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 180px' }}><label style={labelStyle}>Amount</label><input style={inputStyle} type="number" min="0" value={amount} onChange={(event) => setAmount(event.target.value)} /></div>
@@ -83,7 +86,7 @@ export default function MyLoansPanel({ profile }: { profile: UserProfile }) {
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}><Button disabled={saving} onClick={submitRequest}>{saving ? 'Submitting...' : 'Submit request'}</Button></div>
     </Card>}
     {repaymentLoan && <Card style={{ marginBottom: 18 }}><div style={{ color: INK, fontWeight: 700, marginBottom: 10 }}>Record repayment</div><div style={{ color: MUTED, fontSize: 12, marginBottom: 8 }}>Loan amount: GHS {Number(repaymentLoan.amount || 0).toFixed(2)}</div><input style={inputStyle} type="number" min="0" value={repaymentAmount} onChange={(event) => setRepaymentAmount(event.target.value)} /><div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}><Button variant="ghost" onClick={() => setRepaymentLoan(null)}>Cancel</Button><Button disabled={saving} onClick={submitRepayment}>{saving ? 'Saving...' : 'Record repayment'}</Button></div></Card>}
-    {loading ? <div style={{ color: MUTED, padding: 30 }}><Loader2 size={16} /> Loading loans...</div> : loans.length === 0 ? <Card><div style={{ color: MUTED, textAlign: 'center' }}><Banknote size={24} /><p>No loan requests found.</p></div></Card> : <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>{loans.map((loan) => {
+    {loading ? <div style={{ color: MUTED, padding: 30 }}><Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} /> Loading loans...</div> : !loadError && loans.length === 0 ? <Card><div style={{ color: MUTED, textAlign: 'center' }}><Banknote size={24} /><p>No loan requests found.</p></div></Card> : !loadError && <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>{loans.map((loan) => {
       const paid = repayments.filter((repayment) => repayment.loan_id === loan.id).reduce((sum, repayment) => sum + Number(repayment.amount || 0), 0);
       return <Card key={loan.id} style={{ padding: '14px 18px' }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}><div><div style={{ color: INK, fontFamily: FONT_BODY, fontWeight: 700 }}>{loan.purpose || 'Loan request'}</div><div style={{ color: loan.status === 'Voided' ? ALERT : MUTED, fontSize: 12, fontWeight: loan.status === 'Voided' ? 700 : 400 }}>{loan.status}{loan.void_reason ? ` · ${loan.void_reason}` : ''} · {loan.created_at ? new Date(loan.created_at).toLocaleDateString('en-GB') : ''}</div></div><div style={{ textAlign: 'right', fontFamily: FONT_MONO, color: loan.status === 'Voided' ? ALERT : GREEN }}>GHS {Number(loan.amount || 0).toFixed(2)}<div style={{ color: MUTED, fontSize: 11, fontFamily: FONT_BODY }}>Repaid: GHS {paid.toFixed(2)}</div>{loan.status === 'Approved' && <Button size="sm" onClick={() => { setRepaymentLoan(loan); setError(''); }}>Record repayment</Button>}</div></div></Card>;
     })}</div>}

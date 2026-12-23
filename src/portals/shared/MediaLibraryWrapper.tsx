@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { INK, MUTED, RULE, FONT_BODY, PAPER_RAISED } from '../../theme/tokens';
 import SectionTitle from '../../components/ui/SectionTitle';
+import Card from '../../components/ui/Card';
 import MediaLibraryPanel from './MediaLibraryPanel';
 import { loadMyAssignments, type AssignmentRow } from '../../supabase/fieldOps';
 import { supabase } from '../../supabaseClient';
@@ -54,6 +55,11 @@ export default function MediaLibraryWrapper() {
     return (
       <div>
         <SectionTitle sub="Upload and browse project media.">Media Library</SectionTitle>
+        <Card style={{ padding: 40, textAlign: 'center' }}>
+          <div style={{ fontSize: 14, color: MUTED }}>
+            No projects are assigned to your account yet. Your media library appears here once an administrator assigns you to a project.
+          </div>
+        </Card>
       </div>
     );
   }

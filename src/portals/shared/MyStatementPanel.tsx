@@ -1,9 +1,9 @@
 import React, { useMemo } from "react";
 import {
-  FileText, TrendingUp, TrendingDown, Wallet, PiggyBank,
-  ArrowUpRight, ArrowDownRight, Calendar,
+  TrendingUp, Wallet, PiggyBank,
+  ArrowDownRight, Calendar,
 } from "lucide-react";
-import { INK, PAPER, PAPER_RAISED, RULE, GREEN, GREEN_DEEP, GOLD, ALERT, MUTED,
+import { INK, RULE, GREEN, GOLD, ALERT, MUTED,
          FONT_DISPLAY, FONT_BODY, FONT_MONO } from "../../theme/tokens";
 import Card from "../../components/ui/Card";
 import SectionTitle from "../../components/ui/SectionTitle";
@@ -210,7 +210,7 @@ export default function MyStatementPanel({ data, profile }: MyStatementPanelProp
 
       {/* Effective Tax Rate + Take-Home Ratio */}
       <div style={{ marginBottom: 24 }}>
-        <SectionTitle sub="Your effective tax rate and take-home percentage for {currentYear}.">
+        <SectionTitle sub={`Your effective tax rate and take-home percentage for ${currentYear}.`}>
           Tax Summary
         </SectionTitle>
         <Card>
@@ -261,7 +261,7 @@ export default function MyStatementPanel({ data, profile }: MyStatementPanelProp
 
       {/* Monthly Breakdown Table */}
       <div style={{ marginBottom: 24 }}>
-        <SectionTitle sub="Month-by-month earnings and deductions for {currentYear}.">
+        <SectionTitle sub={`Month-by-month earnings and deductions for ${currentYear}.`}>
           Monthly Breakdown
         </SectionTitle>
         <Card>

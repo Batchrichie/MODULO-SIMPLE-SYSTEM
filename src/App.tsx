@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import type { ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen, PenLine, Scale, Users, Banknote, FileSpreadsheet,
   Briefcase, Receipt, TrendingUp, X, Sun, Moon, LayoutDashboard,
@@ -408,8 +408,14 @@ export default function App() {
   const handleLogout = useCallback(async () => {
     setLoggingOut(true);
     setLogoutError("");
-    try { await signOut(); }
-    catch (err) { setLogoutError(err?.message || "Failed to sign out. Please try again."); }
+    try {
+      await signOut();
+      // Reset the persisted tab so the next session opens on the dashboard
+      // instead of the logout screen (localStorage keeps "logout" forever).
+      setTab("dashboard");
+      try { window.localStorage.removeItem("modulo_tab"); } catch { /* ignore */ }
+    }
+    catch (err: any) { setLogoutError(err?.message || "Failed to sign out. Please try again."); }
     finally { setLoggingOut(false); }
   }, []);
 
@@ -427,9 +433,10 @@ export default function App() {
       </div>
     );
   }
-  if (profile?.onboardingStatus === "invited") {
-    navigate("/complete-onboarding");
-    return <div style={{ padding: 40, fontFamily: FONT_BODY, color: MUTED }}>Redirecting to set up your account…</div>;
+  if (profile?.onboardingStatus === "invited" && location.pathname !== "/complete-onboarding") {
+    // Declarative redirect — calling navigate() during render is a React
+    // anti-pattern (side effect during render, double-fires in StrictMode).
+    return <Navigate to="/complete-onboarding" replace />;
   }
 
   const brandInitial = (data.companyName || "M").trim().charAt(0).toUpperCase();

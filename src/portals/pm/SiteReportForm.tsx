@@ -6,13 +6,15 @@ import Button from '../../components/ui/Button';
 import { inputStyle, labelStyle } from '../../components/ui/styles';
 import { insertSiteReport } from '../../supabase/fieldOps';
 import { supabase } from '../../supabaseClient';
+import { canWrite, SITE_REPORTS_WRITE } from '../../lib/permissions';
 
 interface Props {
   projectId: string;
+  permissions: string[];
   onSubmitted: () => Promise<void>;
 }
 
-export default function SiteReportForm({ projectId, onSubmitted }: Props) {
+export default function SiteReportForm({ projectId, permissions, onSubmitted }: Props) {
   const [form, setForm] = useState({
     reportDate: new Date().toISOString().slice(0, 10),
     weather: '',
@@ -22,6 +24,22 @@ export default function SiteReportForm({ projectId, onSubmitted }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+
+  const canSubmit = canWrite(permissions, SITE_REPORTS_WRITE);
+
+  if (!canSubmit) {
+    return (
+      <Card>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+          <FileText size={16} style={{ color: 'var(--green)' }} />
+          <span style={{ fontFamily: FONT_BODY, fontWeight: 700, fontSize: 14, color: 'var(--ink)' }}>New Site Report</span>
+        </div>
+        <div style={{ fontSize: 13, color: MUTED }}>
+          Submitting site reports requires the site-reports:write permission. You can still view the reports below.
+        </div>
+      </Card>
+    );
+  }
 
   async function handleSubmit() {
     if (!form.notes.trim()) {
@@ -79,7 +97,6 @@ export default function SiteReportForm({ projectId, onSubmitted }: Props) {
             style={inputStyle}
             value={form.weather}
             onChange={(e) => setForm({ ...form, weather: e.target.value })}
-
           />
         </div>
         <div style={{ flex: '1 1 120px' }}>
@@ -89,7 +106,6 @@ export default function SiteReportForm({ projectId, onSubmitted }: Props) {
             style={inputStyle}
             value={form.workersPresent}
             onChange={(e) => setForm({ ...form, workersPresent: e.target.value })}
-
           />
         </div>
         <div style={{ flex: '1 1 100%' }}>
@@ -98,7 +114,6 @@ export default function SiteReportForm({ projectId, onSubmitted }: Props) {
             style={{ ...inputStyle, minHeight: 80, resize: 'vertical' }}
             value={form.notes}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
-
           />
         </div>
 
