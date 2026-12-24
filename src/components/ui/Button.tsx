@@ -1,4 +1,5 @@
 import type { ReactNode, ComponentType, CSSProperties } from "react";
+import type { LucideIcon } from "lucide-react";
 import { GREEN, PAPER, INK, ALERT, RULE, FONT_BODY } from "../../theme/tokens";
 
 type ButtonProps = {
@@ -6,7 +7,7 @@ type ButtonProps = {
   onClick?: () => void;
   variant?: "primary" | "ghost" | "danger";
   disabled?: boolean;
-  icon?: ComponentType<{ size?: number; strokeWidth?: number; color?: string }>;
+  icon?: ComponentType<{ size?: number; strokeWidth?: number; color?: string }> | LucideIcon;
   type?: "button" | "submit" | "reset";
   fullWidth?: boolean;
   size?: "sm" | "md";

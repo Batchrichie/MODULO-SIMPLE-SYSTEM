@@ -3,7 +3,7 @@ import {
   BookOpen, PenLine, Scale, Users, Banknote, FileSpreadsheet,
   Plus, X, Sun, Moon, LayoutDashboard,
   ArrowUpRight, FileText, Landmark,
-  Briefcase, Receipt, Radio, Camera, CalendarDays,
+  Briefcase, Receipt, Radio, Camera, CalendarDays, Sparkles,
 } from "lucide-react";
 
 /* ------------------------------------------------------------------ */
@@ -147,6 +147,7 @@ export const NAV_CONFIG: NavItemConfig[] = [
   { key: "journal",              label: "Journal",           icon: PenLine,         token: ALL,               writeToken: ALL,                   group: "Overview" },
   { key: "ledger",               label: "Trial Balance",     icon: Scale,           token: ALL,                                         group: "Overview" },
   { key: "financials",           label: "Financials",        icon: ArrowUpRight,     token: ALL,                                         group: "Overview" },
+  { key: "ai-insights",          label: "AI Insights",       icon: Sparkles,         token: ALL,                                         group: "Overview" },
 
   // ── Operations ──
   { key: "projects",             label: "Projects",          icon: Briefcase,       token: PROJECTS_VIEW,     writeToken: CEO_PROJECTS_WRITE,   group: "Operations" },
