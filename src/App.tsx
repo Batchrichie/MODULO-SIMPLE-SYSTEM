@@ -54,6 +54,7 @@ import ReportsPanel from "./panels/ReportsPanel";
 import ExportPanel from "./panels/ExportPanel";
 import { mergePendingRows } from "./lib/data";
 import LoansPanel from "./panels/LoansPanel";
+import AIInsightsPanel from "./panels/AIInsightsPanel";
 import PeriodsPanel from "./panels/PeriodsPanel";
 
 import type { AppData } from "./types";
@@ -624,6 +625,7 @@ export default function App() {
               )}
               {effectiveTab === "ledger" && (adminFlag || ceoFlag) && <LedgerPanel data={data} />}
               {effectiveTab === "financials" && financialReportsAllowed && <FinancialsPanel data={data} permissions={permissions} setPrintContent={queuePrint} />}
+              {effectiveTab === "ai-insights" && financialReportsAllowed && <AIInsightsPanel data={data} permissions={permissions} />}
               {effectiveTab === "projects" && <ProjectsPanel data={data} permissions={permissions} mutate={canEdit ? mutate : undefined} />}
               {effectiveTab === "invoicing" && financialReportsAllowed && <InvoicingPanel data={data} permissions={permissions} mutate={canEdit ? mutate : undefined} setPrintContent={queuePrint} />}
               {effectiveTab === "employees" && (adminFlag || ceoFlag) && <EmployeesPanel data={data} mutate={canEdit ? mutate : undefined} />}
