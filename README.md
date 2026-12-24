@@ -44,13 +44,9 @@ Vitest covers the pure business logic today:
 - pending-row merge logic for optimistic updates (`src/lib/data.test.ts`)
 - permission and navigation logic for admin, CEO and portal roles (`src/lib/permissions.test.ts`)
 
-The CI workflow (install → tests → production build) ships as [`docs/ci-workflow.yml`](docs/ci-workflow.yml). GitHub only executes workflow files stored under `.github/workflows/`, so enable it once with:
+CI runs on every push and pull request (install → tests → production build, defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
-```bash
-mkdir -p .github/workflows && cp docs/ci-workflow.yml .github/workflows/ci.yml
-```
-
-Afterwards CI runs on every push and pull request, and you can re-add a badge with `![CI](https://github.com/Batchrichie/MODULO-SIMPLE-SYSTEM/actions/workflows/ci.yml/badge.svg)` at the top of this file.
+[![CI](https://github.com/Batchrichie/MODULO-SIMPLE-SYSTEM/actions/workflows/ci.yml/badge.svg)](https://github.com/Batchrichie/MODULO-SIMPLE-SYSTEM/actions/workflows/ci.yml)
 
 A full `tsc --noEmit` gate is intentionally not enabled yet: the codebase has a backlog of pre-existing type errors that needs its own cleanup first.
 
