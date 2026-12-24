@@ -66,7 +66,7 @@ Replay-completeness caveat: the 115-file tree is NOT self-sufficient. Later tree
 6. One authoritative path to apply: the submitted SQL text is what production stores, so commit exactly that text, then record its production hash in the manifest. No edits after apply; fixes are new forward migrations.
 7. Review gates: destructive statements (TRUNCATE/DROP/DELETE without WHERE) and hardcoded production ids/emails need a named approver; secrets only via Vault, never in migrations; rollback SQL stored separately.
 8. Test on a disposable database first (local or branch), restored from `baseline/`.
-9. Current state: the repo has no `supabase/config.toml`, no CI workflows and no migration commands, so none of this exists yet and is part of the proposal.
+9. Current state: the repo has a CI workflow (`.github/workflows/ci.yml`, tests + build) but no `supabase/config.toml` and no migration commands, so the rest of this proposal does not exist yet.
 
 ## 4. Decisions requiring approval
 A. Disposition of the 10 files as tabulated (archive/replace), including `mark_cash` (archive vs record as a no-op forward migration).
