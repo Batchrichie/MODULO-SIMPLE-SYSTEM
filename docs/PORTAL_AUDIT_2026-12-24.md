@@ -130,3 +130,27 @@ migration is idempotent and safe to run against production:
 4. Delete the unreferenced legacy panels `src/panels/PmDashboardPanel.tsx` and
    `src/panels/LimitedDashboardPanel.tsx` (superseded by
    `src/portals/pm/PMDashboard.tsx` and `ProjectsBasicList`).
+
+## Status update — data isolation PR (2026-12-24)
+
+Follow-up migration `supabase/migrations/20261224120000_portal_payroll_employee_isolation.sql`:
+
+- **Next step 2 — DONE.** RLS now scopes `employees` (own row; roster reads
+  only for `all` / `ceo:access` / `loans:approve` / `projects:view`),
+  `payroll_lines` (own pay rows only; writes for payroll admins) and
+  `payroll_runs` (metadata readable, writes admin-only). "My Payslips" and
+  "My Statement" now receive only the signed-in employee's rows from the
+  server — the client-side filtering is no longer the privacy boundary.
+- **Loans approver gap fixed.** The baseline own-only loan policies made
+  `LoansPanel` permanently empty for non-admin `loans:approve` holders;
+  additive approver-select policies restore the loan book for them.
+- **`my_employee_id()`** — referenced by the contract migration but defined in
+  no migration file — is now created only-when-absent, like `my_permissions()`.
+- **Next step 1 (partial) — CI is live** as `.github/workflows/ci.yml`
+  (tests + build; the `tsc --noEmit` gate still waits on the type-safety
+  backlog). The `docs/ci-workflow.yml` template was folded into it.
+- **Next step 4 — DONE.** Both legacy panels are deleted.
+
+Still open: the type-safety backlog (next step 1) and fully replacing the
+`portal_baseline_*` true-policies on the field-ops tables with per-token
+policies (next step 3, staging first).
