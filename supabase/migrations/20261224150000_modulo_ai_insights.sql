@@ -17,25 +17,61 @@
 --            -> 'all' or 'ceo:access'  (same gate as the Financials panel)
 --        ai_payroll_summary
 --            -> 'all' or 'ceo:access' or 'ceo:payroll:write'
---           and returns YEAR-LEVEL AGGREGATES ONLY (headcount counts, totals,
---           gross min/max). It never selects employees.name / auth rows.
+--           and returns YEAR-LEVEL AGGREGATES ONLY (headcount counts and
+--           monetary totals). No salary ranges: min/max gross was removed
+--           deliberately — a range narrows an individual salary to two
+--           employees. It never selects employees.name / auth rows.
 --   4. Follow the repo RPC conventions: SECURITY DEFINER + STABLE +
 --      `set search_path to 'public','pg_temp'`, REVOKE from PUBLIC/anon,
 --      GRANT to authenticated — safe to re-run (CREATE OR REPLACE only).
+--
+-- Basis semantics (review round 1):
+--   - ai_financial_summary.pnl + journal are PERIOD figures (the caller's
+--     date range). ai_financial_summary.balance_sheet is the CURRENT ledger
+--     position read from vw_balance_sheet (the view has no date filter) and
+--     is therefore labeled explicitly: scope, as_of date and a basis_note.
+--     total_equity_incl_period_profit mirrors the Financials panel, which
+--     reconciles equity as equity accounts + period net profit.
+--   - ai_anomalies counts cover EVERY journal entry in the requested period.
+--     Only the displayed lists (duplicate pairs, round-amount examples) are
+--     capped (largest 20) to bound the payload — the counts are not.
+--
+-- Live-schema assumptions verified against the migration history + frontend
+-- contract (none of these objects is created in-repo, they pre-exist live):
+--   - vw_balance_sheet exposes code/name/type/amount (consumed by
+--     FinancialsPanel via getBalanceSheet()).
+--   - get_project_poc(p_project) returns the ProjectPoc columns used below.
+--   - payroll_lines.loan_deduction is read defensively as
+--     to_jsonb(pl) ->> 'loan_deduction' so the RPC still installs and runs
+--     on a database where that column is absent (it is not created by any
+--     migration in this repo); a missing column yields 0, never an error.
 --
 -- Do NOT apply to MODULO DEMO or production until the migration and security
 -- review are approved. Apply afterwards with the Supabase SQL editor.
 -- Smoke tests:
 --   - accountant (all): SELECT ai_financial_summary('2026-01-01','2026-12-31');
---     totals must reconcile with the Financials panel for the same period.
+--     pnl.income_total / expense_total / net_profit must equal the Financials
+--     panel for the same period; balance_sheet.total_equity_accounts +
+--     pnl.net_profit must equal the Financials equity line
+--     (total_equity_incl_period_profit); balance_sheet.as_of is today.
 --   - a portal user (payroll:self): each call must raise 42501.
---   - ai_payroll_summary: verify output contains no employee name/id columns.
+--   - ai_payroll_summary: verify output contains no employee name/id columns
+--     and no gross_min/gross_max keys.
+--   - ai_anomalies: round_amount_entries must equal a manual
+--     count over ALL entries in the period
+--     (select count(*) from journal_entries e join journal_lines l on
+--     l.entry_id = e.id group by e.id having sum(l.debit) <> 0
+--     and sum(l.debit) % 1000 = 0), not just the largest entries.
+--   - ai_project_performance: notes must be empty for at least one configured
+--     project (confirms get_profit_and_loss(3 args) and get_project_poc
+--     resolve on the live database).
 -- ===========================================================================
 
 -- ---------------------------------------------------------------------------
--- 1. Financial summary — P&L totals + balance-sheet totals + journal volume
---    for a period, sourced from the same functions/views the Financials
---    panel renders. Returns a single jsonb object.
+-- 1. Financial summary — period P&L + journal volume + CURRENT balance-sheet
+--    totals, sourced from the same functions/views the Financials panel
+--    renders. Returns a single jsonb object. Period figures and current
+--    balance-sheet figures are labeled separately (scope / as_of / note).
 -- ---------------------------------------------------------------------------
 create or replace function public.ai_financial_summary(
   p_start_date date,
@@ -52,7 +88,10 @@ declare
   v_expense_lines jsonb;
   v_income        numeric;
   v_expense       numeric;
-  v_bs            jsonb;
+  v_assets        numeric;
+  v_liabilities   numeric;
+  v_equity        numeric;
+  v_bs_accounts   bigint;
   v_journal       record;
 begin
   if not (
@@ -65,6 +104,9 @@ begin
   end if;
 
   -- P&L: one materialized pass over the existing reporting function.
+  -- Period figures only. The three-argument overload
+  -- get_profit_and_loss(date, date, text) is the same one the Financials
+  -- panel calls; it exposes `amount` (20260819_fix_gl_report_amount...).
   with pl as (
     select * from get_profit_and_loss(
       p_start_date => p_start_date,
@@ -86,14 +128,17 @@ begin
   into v_income, v_expense, v_income_lines, v_expense_lines
   from pl;
 
-  -- Balance sheet: totals from the same view the Balance Sheet renders.
-  select jsonb_build_object(
-    'total_assets',     coalesce(sum(case when type in ('Asset', 'Contra-Asset') then amount end), 0),
-    'total_liabilities', coalesce(sum(case when type = 'Liability' then amount end), 0),
-    'total_equity',     coalesce(sum(case when type = 'Equity' then amount end), 0),
-    'account_count',    count(*)
-  )
-  into v_bs
+  -- Balance sheet: CURRENT ledger totals from the same view the Balance
+  -- Sheet renders (vw_balance_sheet has no date filter — it is the live
+  -- position, NOT a period figure). total_equity_incl_period_profit adds
+  -- the period net profit to the equity-accounts total, mirroring the
+  -- Financials panel reconciliation (totalEquity = equity + netProfit).
+  select
+    coalesce(sum(case when type in ('Asset', 'Contra-Asset') then amount end), 0),
+    coalesce(sum(case when type = 'Liability' then amount end), 0),
+    coalesce(sum(case when type = 'Equity' then amount end), 0),
+    count(*)
+  into v_assets, v_liabilities, v_equity, v_bs_accounts
   from vw_balance_sheet;
 
   -- Journal volume via the existing summary RPC (defaults: null, null, 'none').
@@ -105,13 +150,23 @@ begin
   return jsonb_build_object(
     'period', jsonb_build_object('start', p_start_date, 'end', p_end_date),
     'pnl', jsonb_build_object(
+      'scope',        'period',
       'income_total',  v_income,
       'expense_total', v_expense,
       'net_profit',    v_income - v_expense,
       'income_lines',  v_income_lines,
       'expense_lines', v_expense_lines
     ),
-    'balance_sheet', v_bs,
+    'balance_sheet', jsonb_build_object(
+      'scope',       'current',
+      'as_of',       to_char(current_date, 'YYYY-MM-DD'),
+      'total_assets',              v_assets,
+      'total_liabilities',         v_liabilities,
+      'total_equity_accounts',     v_equity,
+      'total_equity_incl_period_profit', v_equity + (v_income - v_expense),
+      'account_count',             v_bs_accounts,
+      'basis_note', 'Current ledger position as of the as_of date, NOT scoped to the reporting period. total_equity_incl_period_profit adds the period net profit above to the equity accounts total, matching the equity line the Financials panel reconciles to.'
+    ),
     'journal', jsonb_build_object(
       'entry_count',  coalesce(v_journal.entry_count, 0),
       'total_debit',  coalesce(v_journal.total_debit, 0),
@@ -224,8 +279,10 @@ grant execute on function public.ai_project_performance(date, date) to authentic
 
 -- ---------------------------------------------------------------------------
 -- 3. Payroll summary — YEAR-LEVEL AGGREGATES ONLY. Returns headcount counts
---    and monetary totals; never employee names, ids or per-employee rows.
---    Guarded like the payroll data itself (all / ceo:access /
+--    and monetary totals; never employee names, ids, per-employee rows, or
+--    salary ranges (gross min/max removed in review round 1: a min/max pair
+--    narrows the lowest- and highest-paid employee, which aggregate totals
+--    do not). Guarded like the payroll data itself (all / ceo:access /
 --    ceo:payroll:write) even though the output is anonymized.
 -- ---------------------------------------------------------------------------
 create or replace function public.ai_payroll_summary(
@@ -253,6 +310,13 @@ begin
   -- payroll_runs.period is a text period label whose first four characters
   -- are the year (e.g. '2026-01' / '2026'). No employee identity columns
   -- are selected anywhere below.
+  --
+  -- loan_deduction is read defensively through to_jsonb(pl) ->>
+  -- 'loan_deduction': the column is consumed by the frontend payroll panels
+  -- but is created by no migration in this repo, so its presence depends on
+  -- the live database. When the column is absent the key is simply missing
+  -- from the row jsonb and the expression yields 0 — the RPC still installs
+  -- and runs either way.
   select jsonb_build_object(
     'year',            p_year,
     'runs',            count(distinct pl.run_id),
@@ -262,13 +326,13 @@ begin
     'paye_total',      coalesce(sum(pl.paye), 0),
     'ssnit_employee_total', coalesce(sum(pl.ssnit_employee), 0),
     'ssnit_employer_total', coalesce(sum(pl.ssnit_employer), 0),
-    'loan_deduction_total', coalesce(sum(pl.loan_deduction), 0),
+    'loan_deduction_total', coalesce(sum((to_jsonb(pl) ->> 'loan_deduction')::numeric), 0),
     'net_total',       coalesce(sum(pl.net), 0),
-    'gross_min',       min(pl.gross),
-    'gross_max',       max(pl.gross),
     'anomalies', jsonb_build_object(
       'loan_deduction_exceeds_gross_lines',
-        count(*) filter (where coalesce(pl.loan_deduction, 0) > coalesce(pl.gross, 0)),
+        count(*) filter (
+          where coalesce((to_jsonb(pl) ->> 'loan_deduction')::numeric, 0)
+                > coalesce(pl.gross, 0)),
       'negative_net_lines',
         count(*) filter (where coalesce(pl.net, 0) < 0)
     )
@@ -291,6 +355,12 @@ grant execute on function public.ai_payroll_summary(int) to authenticated;
 --    entries, exact round-amount entries and the largest month-over-month
 --    swing in total debits. Read-only; entry_number/date/description only
 --    (business data admins already see in the Journal panel).
+--
+--    Counts cover EVERY journal entry in the requested period (review round
+--    1 fix — previously the round-amount count ran over only the largest
+--    100 entries, and the duplicate count over only the largest 20 groups).
+--    The returned lists are display samples capped at the largest 20 items;
+--    entries_scanned reports how many entries the scan covered.
 -- ---------------------------------------------------------------------------
 create or replace function public.ai_anomalies(
   p_start_date date,
@@ -308,6 +378,7 @@ declare
   v_reversed         int;
   v_round_count      int;
   v_round_sample     jsonb;
+  v_entries_scanned  bigint;
   v_month            record;
   v_prev_total       numeric := null;
   v_max_swing_month  text := null;
@@ -324,6 +395,8 @@ begin
 
   -- Duplicate pairs: same day, same normalized description, same total
   -- amount, different entries. Excludes intentionally zero-amount entries.
+  -- duplicate_entry_count sums every duplicate group in the period; the
+  -- duplicate_pairs list is capped to the largest 20 groups for display.
   with entry_totals as (
     select e.id, e.entry_number, e.date, e.description,
            coalesce(sum(l.debit), 0) as total
@@ -342,12 +415,12 @@ begin
     having count(*) > 1
   )
   select
+    (select coalesce(sum(n), 0) from grouped),
     coalesce(jsonb_agg(jsonb_build_object(
       'date', date, 'description', descr, 'total_amount', total,
       'entry_count', n, 'entry_numbers', entries)
-      order by total desc, date) filter (where n > 1), '[]'::jsonb),
-    coalesce(sum(n) filter (where n > 1), 0)
-  into v_duplicates, v_duplicate_count
+      order by total desc, date), '[]'::jsonb)
+  into v_duplicate_count, v_duplicates
   from (select * from grouped order by total desc, date limit 20) g;
 
   -- Reversed entries raised in the period.
@@ -357,6 +430,8 @@ begin
     and date between p_start_date and p_end_date;
 
   -- Exact round amounts (multiples of 1000) — worth a human look, not proof.
+  -- The count runs over ALL entries in the period; round_amount_sample is
+  -- capped to the largest 20 for display only.
   with entry_totals as (
     select e.id, e.entry_number, e.date, coalesce(sum(l.debit), 0) as total
     from journal_entries e
@@ -365,12 +440,17 @@ begin
     group by e.id, e.entry_number, e.date
   )
   select
-    count(*) filter (where total <> 0 and total % 1000 = 0),
+    (select count(*) from entry_totals),
+    (select count(*) from entry_totals
+      where total <> 0 and total % 1000 = 0),
     coalesce(jsonb_agg(jsonb_build_object(
       'entry_number', entry_number, 'date', date, 'total_amount', total)
-      order by total desc) filter (where total <> 0 and total % 1000 = 0), '[]'::jsonb)
-  into v_round_count, v_round_sample
-  from (select * from entry_totals order by total desc limit 100) t;
+      order by total desc, date), '[]'::jsonb)
+  into v_entries_scanned, v_round_count, v_round_sample
+  from (select entry_number, date, total
+        from entry_totals
+        where total <> 0 and total % 1000 = 0
+        order by total desc, date limit 20) t;
 
   -- Largest month-over-month swing in total debits (uses the existing
   -- journal summary RPC; percentage vs the previous month).
@@ -403,11 +483,12 @@ begin
     'reversed_entries', v_reversed,
     'round_amount_entries', v_round_count,
     'round_amount_sample', v_round_sample,
+    'entries_scanned', v_entries_scanned,
     'largest_monthly_debit_swing', jsonb_build_object(
       'month', v_max_swing_month,
       'pct_vs_previous', v_max_swing_pct
     ),
-    'note', 'Signals only — every item above needs human review before any action.'
+    'note', 'Signals only. Counts cover every journal entry in the period; the lists show only the largest items. Every signal needs human review before any action.'
   );
 end;
 $fn$;
