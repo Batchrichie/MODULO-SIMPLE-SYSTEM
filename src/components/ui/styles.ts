@@ -1,6 +1,7 @@
+import type { CSSProperties } from "react";
 import { INK, RULE, MUTED, FONT_BODY } from "../../theme/tokens";
 
-export const inputStyle = {
+export const inputStyle: CSSProperties = {
   fontFamily: FONT_BODY,
   fontSize: 13.5,
   padding: "8px 11px",
@@ -13,7 +14,7 @@ export const inputStyle = {
   transition: "border-color 0.2s, box-shadow 0.2s, background 0.2s",
 };
 
-export const labelStyle = {
+export const labelStyle: CSSProperties = {
   fontFamily: FONT_BODY,
   fontSize: 11,
   color: MUTED,

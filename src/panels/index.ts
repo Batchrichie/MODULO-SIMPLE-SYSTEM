@@ -18,3 +18,4 @@ export { default as BillsPanel } from "./BillsPanel";
 export { default as AgedPayablesPanel } from "./AgedPayablesPanel";
 export { default as BankReconciliationPanel } from "./BankReconciliationPanel";
 export { default as LoansPanel } from "./LoansPanel";
+export { default as AIInsightsPanel } from "./AIInsightsPanel";
