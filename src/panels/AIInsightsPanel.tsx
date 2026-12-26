@@ -15,6 +15,7 @@ import {
   yearPeriod,
   pctLabel,
   swingLabel,
+  balanceSheetAsOfLabel,
   canViewAiPayrollSummary,
   loadAiFinancialSummary,
   loadAiProjectPerformance,
@@ -216,8 +217,8 @@ export default function AIInsightsPanel({ data, permissions }: Props) {
       </Card>
 
       <Card>
-        <SectionTitle sub="Computed in Postgres from the same reporting functions the Financials panel uses.">
-          Period summary
+        <SectionTitle sub={`Period figures for ${period.start} → ${period.end} — computed in Postgres from the same reporting functions the Financials panel uses.`}>
+          Period results (P&L and journal volume)
         </SectionTitle>
         <div style={kpiGrid}>
           <div><div style={kpiLabel}>Income</div><div style={{ ...kpiValue, color: GREEN }}>{money(summary.pnl.income_total)}</div></div>
@@ -228,13 +229,30 @@ export default function AIInsightsPanel({ data, permissions }: Props) {
               {money(summary.pnl.net_profit)}
             </div>
           </div>
-          <div><div style={kpiLabel}>Total assets</div><div style={kpiValue}>{money(summary.balance_sheet.total_assets)}</div></div>
-          <div><div style={kpiLabel}>Liabilities</div><div style={kpiValue}>{money(summary.balance_sheet.total_liabilities)}</div></div>
-          <div><div style={kpiLabel}>Equity</div><div style={kpiValue}>{money(summary.balance_sheet.total_equity)}</div></div>
           <div><div style={kpiLabel}>Journal entries</div><div style={kpiValue}>{fmt(summary.journal.entry_count)}</div></div>
           <div><div style={kpiLabel}>Debits = credits</div><div style={kpiValue}>{money(summary.journal.total_debit)}</div></div>
         </div>
-        <p style={noteStyle}>Generated {summary.generated_at} (UTC) · {summary.balance_sheet.account_count} accounts on the balance sheet.</p>
+        <p style={noteStyle}>Generated {summary.generated_at} (UTC). Every figure in this card is scoped to the selected period.</p>
+      </Card>
+
+      <Card>
+        <SectionTitle sub={balanceSheetAsOfLabel(summary.balance_sheet)}>
+          Current balances (balance sheet)
+        </SectionTitle>
+        <div style={kpiGrid}>
+          <div><div style={kpiLabel}>Total assets</div><div style={kpiValue}>{money(summary.balance_sheet.total_assets)}</div></div>
+          <div><div style={kpiLabel}>Liabilities</div><div style={kpiValue}>{money(summary.balance_sheet.total_liabilities)}</div></div>
+          <div><div style={kpiLabel}>Equity (accounts)</div><div style={kpiValue}>{money(summary.balance_sheet.total_equity_accounts)}</div></div>
+          <div>
+            <div style={kpiLabel}>Equity incl. period profit</div>
+            <div style={{ ...kpiValue, color: summary.balance_sheet.total_equity_incl_period_profit >= 0 ? GREEN : ALERT }}>
+              {money(summary.balance_sheet.total_equity_incl_period_profit)}
+            </div>
+          </div>
+        </div>
+        <p style={noteStyle}>
+          {summary.balance_sheet.basis_note} {summary.balance_sheet.account_count} accounts on the balance sheet.
+        </p>
       </Card>
 
       <Card>
@@ -331,9 +349,8 @@ export default function AIInsightsPanel({ data, permissions }: Props) {
             <div><div style={kpiLabel}>Net paid</div><div style={kpiValue}>{money(payroll.net_total)}</div></div>
           </div>
           <p style={noteStyle}>
-            Gross range {money(payroll.gross_min)} – {money(payroll.gross_max)} ·
-            {" "}{fmt(payroll.anomalies.loan_deduction_exceeds_gross_lines)} line(s) where a loan deduction exceeds gross ·
-            {" "}{fmt(payroll.anomalies.negative_net_lines)} line(s) with negative net.
+            {fmt(payroll.anomalies.loan_deduction_exceeds_gross_lines)} line(s) where a loan deduction exceeds gross ·
+            {" "}{fmt(payroll.anomalies.negative_net_lines)} line(s) with negative net. Counts only — no salary ranges leave the database.
           </p>
         </Card>
       )}
@@ -350,6 +367,9 @@ export default function AIInsightsPanel({ data, permissions }: Props) {
             <div><div style={kpiLabel}>Total signals</div><div style={kpiValue}>{fmt(anomalyCount)}</div></div>
           </div>
           <p style={noteStyle}>{swingLabel(anomalies.largest_monthly_debit_swing)}</p>
+          <p style={noteStyle}>
+            Scan covered {fmt(anomalies.entries_scanned ?? null)} journal entries in the period; the lists below show only the largest items — the counts above cover every entry.
+          </p>
           {anomalies.duplicate_pairs.length > 0 && (
             <>
               <div style={{ height: 14 }} />
