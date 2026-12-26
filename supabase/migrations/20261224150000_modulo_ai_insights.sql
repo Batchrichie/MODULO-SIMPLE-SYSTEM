@@ -25,6 +25,18 @@
 --      `set search_path to 'public','pg_temp'`, REVOKE from PUBLIC/anon,
 --      GRANT to authenticated — safe to re-run (CREATE OR REPLACE only).
 --
+-- Correction round 2 (migration fix, PR 'fix/ai-insights-migration-filter'):
+--   - SQLSTATE 42601 on DEMO: the two income/expense line aggregates in
+--     ai_financial_summary had `filter (where ...)` placed after coalesce().
+--     PostgreSQL attaches FILTER directly to the aggregate function, inside
+--     the coalesce() arguments. Fixed; the whole file has been re-validated
+--     against a real PostgreSQL engine (see supabase/tests/README.md).
+--   - ai_project_performance now passes projects.id::text to the P&L and POC
+--     lookups: journal_entries.project is text and both functions take a text
+--     parameter, while projects.id is uuid on the live database. Without the
+--     cast the argument does not resolve (42883) and every project silently
+--     degrades to a 'p&l unavailable' note.
+--
 -- Basis semantics (review round 1):
 --   - ai_financial_summary.pnl + journal are PERIOD figures (the caller's
 --     date range). ai_financial_summary.balance_sheet is the CURRENT ledger
@@ -111,20 +123,24 @@ begin
     select * from get_profit_and_loss(
       p_start_date => p_start_date,
       p_end_date   => p_end_date,
-      p_project    => null
+      p_project    => null::text
     )
   )
   select
     coalesce(sum(case when type = 'Income'  then amount end), 0),
     coalesce(sum(case when type = 'Expense' then amount end), 0),
-    coalesce(jsonb_agg(jsonb_build_object(
-              'code', code, 'name', name, 'amount', amount)
-              order by abs(amount) desc), '[]'::jsonb)
-      filter (where type = 'Income'),
-    coalesce(jsonb_agg(jsonb_build_object(
-              'code', code, 'name', name, 'amount', amount)
-              order by abs(amount) desc), '[]'::jsonb)
-      filter (where type = 'Expense')
+    coalesce(
+      jsonb_agg(jsonb_build_object(
+                'code', code, 'name', name, 'amount', amount)
+                order by abs(amount) desc)
+        filter (where type = 'Income'),
+      '[]'::jsonb),
+    coalesce(
+      jsonb_agg(jsonb_build_object(
+                'code', code, 'name', name, 'amount', amount)
+                order by abs(amount) desc)
+        filter (where type = 'Expense'),
+      '[]'::jsonb)
   into v_income, v_expense, v_income_lines, v_expense_lines
   from pl;
 
@@ -228,7 +244,11 @@ begin
       from get_profit_and_loss(
         p_start_date => p_start_date,
         p_end_date   => p_end_date,
-        p_project    => v_pr.id
+        -- journal_entries.project is text; projects.id is uuid on the live
+        -- database, so the id is cast explicitly. Without the cast the
+        -- uuid argument does not resolve against the text parameter and
+        -- every project would degrade to a 'p&l unavailable' note.
+        p_project    => v_pr.id::text
       );
       v_pl_err := null;
     exception when others then
@@ -240,7 +260,7 @@ begin
       select poc_computable, poc_percent, projected_margin,
              revenue_recognized, gross_profit_recognized, actual_cost
       into v_poc
-      from get_project_poc(p_project => v_pr.id)
+      from get_project_poc(p_project => v_pr.id::text)
       limit 1;
       v_poc_err := null;
     exception when others then
