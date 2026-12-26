@@ -53,18 +53,30 @@ export interface AiLine {
 
 export interface AiFinancialSummary {
   period: AiPeriod;
+  /** PERIOD figures — scoped to the requested date range. */
   pnl: {
+    scope?: string;
     income_total: number;
     expense_total: number;
     net_profit: number;
     income_lines: AiLine[];
     expense_lines: AiLine[];
   };
+  /**
+   * CURRENT ledger position (vw_balance_sheet has no date filter) — NOT a
+   * period figure. `total_equity_incl_period_profit` adds the period net
+   * profit above to the equity accounts total, mirroring the Financials
+   * panel reconciliation (equity + netProfit).
+   */
   balance_sheet: {
+    scope: string;
+    as_of: string;
     total_assets: number;
     total_liabilities: number;
-    total_equity: number;
+    total_equity_accounts: number;
+    total_equity_incl_period_profit: number;
     account_count: number;
+    basis_note: string;
   };
   journal: {
     entry_count: number;
@@ -92,7 +104,13 @@ export interface AiProjectPerformanceRow {
   notes: string | null;
 }
 
-/** Aggregated, anonymized payroll figures — no employee names or ids. */
+/**
+ * Aggregated, anonymized payroll figures — no employee names or ids, and no
+ * salary ranges: gross_min/gross_max were removed in review round 1 because a
+ * min/max pair narrows the lowest- and highest-paid employee, which the
+ * totals alone do not. `sanitizePayrollSummary` strips those keys defensively
+ * in case an older RPC build is still deployed.
+ */
 export interface AiPayrollSummary {
   year: number;
   runs: number;
@@ -104,8 +122,6 @@ export interface AiPayrollSummary {
   ssnit_employer_total: number;
   loan_deduction_total: number;
   net_total: number;
-  gross_min: number | null;
-  gross_max: number | null;
   anomalies: {
     loan_deduction_exceeds_gross_lines: number;
     negative_net_lines: number;
@@ -128,6 +144,11 @@ export interface AiAnomalies {
   reversed_entries: number;
   round_amount_entries: number;
   round_amount_sample: AiAnomalyEntry[];
+  /**
+   * Journal entries covered by the scan. The counts cover EVERY entry in the
+   * period; only the displayed lists (samples above) are capped.
+   */
+  entries_scanned?: number;
   largest_monthly_debit_swing: {
     month: string | null;
     pct_vs_previous: number | null;
@@ -196,7 +217,10 @@ export async function loadAiPayrollSummary(
   permissions: string[]
 ): Promise<AiPayrollSummary> {
   requireAiPayrollAccess(permissions);
-  return callInsightRpc<AiPayrollSummary>('ai_payroll_summary', { p_year: year });
+  const raw = await callInsightRpc<unknown>('ai_payroll_summary', { p_year: year });
+  // Privacy defense-in-depth: strip any salary-range keys before they can
+  // reach component state, in case an older RPC build is still deployed.
+  return sanitizePayrollSummary(raw);
 }
 
 export async function loadAiAnomalies(
@@ -267,4 +291,67 @@ export function swingLabel(swing: {
     return 'Not enough months in the period to measure swings.';
   }
   return `${swing.month}: total debits moved ${swing.pct_vs_previous.toFixed(1)}% vs the previous month.`;
+}
+
+/**
+ * An exact round amount: non-zero and an integer multiple of 1000.
+ * Mirrors the ai_anomalies SQL predicate (total <> 0 and total % 1000 = 0).
+ */
+export function isRoundAmount(total: number | null | undefined): boolean {
+  if (total === null || total === undefined || !Number.isFinite(total)) return false;
+  const abs = Math.abs(total);
+  return abs !== 0 && abs % 1000 === 0;
+}
+
+/**
+ * Count round-amount entries over the FULL population of entry totals.
+ * Regression guard for review round 1: the SQL must never compute this count
+ * from a capped subset (it previously ran over only the largest 100 entries).
+ * Mirrors ai_anomalies: zero totals are excluded, every other entry counts.
+ */
+export function countRoundAmounts(totals: Array<number | null | undefined>): number {
+  return totals.reduce<number>((n, t) => (isRoundAmount(t) ? n + 1 : n), 0);
+}
+
+/**
+ * One-line privacy scrub for the payroll payload: removes gross_min/gross_max
+ * and any other key that is not part of the approved aggregate shape. The RPC
+ * no longer returns them; this keeps an older deployment from leaking them
+ * through the client.
+ */
+export function sanitizePayrollSummary(raw: unknown): AiPayrollSummary {
+  const ALLOWED: ReadonlySet<string> = new Set([
+    'year', 'runs', 'headcount', 'payslip_lines',
+    'gross_total', 'paye_total', 'ssnit_employee_total', 'ssnit_employer_total',
+    'loan_deduction_total', 'net_total', 'anomalies',
+  ]);
+  const source = (raw ?? {}) as Record<string, unknown>;
+  const clean: Record<string, unknown> = {};
+  for (const key of Object.keys(source)) {
+    if (ALLOWED.has(key)) clean[key] = source[key];
+  }
+  clean.anomalies = {
+    loan_deduction_exceeds_gross_lines: Number(
+      (source.anomalies as Record<string, unknown> | undefined)
+        ?.loan_deduction_exceeds_gross_lines ?? 0
+    ),
+    negative_net_lines: Number(
+      (source.anomalies as Record<string, unknown> | undefined)
+        ?.negative_net_lines ?? 0
+    ),
+  };
+  return clean as unknown as AiPayrollSummary;
+}
+
+/**
+ * Label for the balance-sheet section: makes explicit that these are CURRENT
+ * ledger figures (vw_balance_sheet basis), distinct from the period P&L.
+ */
+export function balanceSheetAsOfLabel(bs: {
+  as_of?: string | null;
+}): string {
+  const asOf = bs?.as_of;
+  return asOf
+    ? `Current balances (live ledger as of ${asOf} — not period figures)`
+    : 'Current balances (live ledger — not period figures)';
 }
